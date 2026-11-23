@@ -38,3 +38,9 @@ export { LocationPageModel } from "./models/location-page";
 
 export type { CaseStudyDoc } from "./models/case-study";
 export { CaseStudyModel } from "./models/case-study";
+
+export type { CollegeDoc } from "./models/college";
+export { CollegeModel } from "./models/college";
+
+export type { InternshipRegistrationDoc } from "./models/internship-registration";
+export { InternshipRegistrationModel, CounterModel } from "./models/internship-registration";

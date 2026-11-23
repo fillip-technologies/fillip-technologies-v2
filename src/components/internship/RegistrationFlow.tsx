@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Building2,
   CalendarDays,
   Check,
   CircleCheck,
@@ -44,6 +43,7 @@ import {
   type PrefillDetail,
   type Track,
 } from "./constants";
+import CollegeCombobox from "./CollegeCombobox";
 import { FieldShell, IconInput, IconSelect, RadioCard, UploadField } from "./formFields";
 import { Reveal } from "./motion";
 import { EMAIL_RE, PHONE_RE } from "./formUtils";
@@ -59,6 +59,8 @@ type Stage = "form" | "payment" | "done";
 type Details = {
   mode: string;
   college: string;
+  /** Id of a college picked from the dropdown; "" for a custom (typed) entry. */
+  collegeId: string;
   course: string;
   batch: string;
   enrolment: string;
@@ -83,6 +85,7 @@ type Errors = Partial<Record<ErrorKey, string>>;
 const INITIAL_DETAILS: Details = {
   mode: "",
   college: "",
+  collegeId: "",
   course: "",
   batch: "",
   enrolment: "",
@@ -179,6 +182,10 @@ function splitName(full: string): Partial<Details> {
 }
 
 const focusField = (key: ErrorKey) => document.getElementById(`intern-${key}`)?.focus();
+
+const PAYMENT_KEYS: readonly ErrorKey[] = ["transactionId", "reference", "date"];
+/** Server field name -> client error key, where they differ. */
+const SERVER_FIELD_MAP: Record<string, ErrorKey> = { trackId: "track" };
 
 /* ------------------------------------------------------------------ */
 /* Small presentational pieces                                         */
@@ -310,6 +317,9 @@ export default function RegistrationFlow() {
   const [agreed, setAgreed] = useState(false);
   const [payment, setPayment] = useState<Payment>(INITIAL_PAYMENT);
   const [errors, setErrors] = useState<Errors>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const [registrationNo, setRegistrationNo] = useState("");
 
   const formTopRef = useRef<HTMLDivElement>(null);
   const termsRef = useRef<HTMLDialogElement>(null);
@@ -376,18 +386,66 @@ export default function RegistrationFlow() {
     revealForm();
   };
 
-  const submitPayment = (event: FormEvent<HTMLFormElement>) => {
+  const submitPayment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
     const nextErrors = validatePayment(payment);
     setErrors(nextErrors);
+    setServerError("");
     const first = (["transactionId", "date"] as const).find((k) => nextErrors[k]);
     if (first) return focusField(first);
+    if (!trackId || !idCard) {
+      // Shouldn't happen (step 1 validated these), but never send an incomplete registration.
+      setStage("form");
+      return revealForm();
+    }
 
-    // TODO(backend): send { track, details, idCard, payment } to the registration
-    // API here (e.g. POST /api/internship, multipart for the ID card) and only
-    // move to "done" once it succeeds.
-    setStage("done");
-    revealForm();
+    const body = new FormData();
+    body.set("trackId", trackId);
+    for (const [key, value] of Object.entries(details)) body.set(key, value);
+    body.set("agreed", String(agreed));
+    for (const [key, value] of Object.entries(payment)) body.set(key, value);
+    body.set("idCard", idCard);
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/internship", { method: "POST", body });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        registrationNo?: string;
+        errors?: Record<string, string[] | undefined>;
+      };
+
+      if (res.ok && data.ok) {
+        setRegistrationNo(data.registrationNo ?? "");
+        setStage("done");
+        revealForm();
+        return;
+      }
+
+      // Field-level errors from the server: show them on the stage that owns the field.
+      const mapped: Errors = {};
+      for (const [key, msgs] of Object.entries(data.errors ?? {})) {
+        if (msgs?.[0]) mapped[SERVER_FIELD_MAP[key] ?? (key as ErrorKey)] = msgs[0];
+      }
+      const keys = Object.keys(mapped) as ErrorKey[];
+      if (keys.length && !keys.every((k) => PAYMENT_KEYS.includes(k))) {
+        setErrors(mapped);
+        setStage("form");
+        const firstDetail = DETAIL_ORDER.find((k) => mapped[k]);
+        requestAnimationFrame(() => (firstDetail ? focusField(firstDetail) : revealForm()));
+        return;
+      }
+      setErrors(mapped);
+      setServerError(data.message ?? "Something went wrong. Please try again.");
+      const firstPayment = PAYMENT_KEYS.find((k) => mapped[k]);
+      if (firstPayment) focusField(firstPayment);
+    } catch {
+      setServerError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const resetAll = () => {
@@ -398,6 +456,8 @@ export default function RegistrationFlow() {
     setAgreed(false);
     setPayment(INITIAL_PAYMENT);
     setErrors({});
+    setServerError("");
+    setRegistrationNo("");
     requestAnimationFrame(() => document.getElementById("apply")?.scrollIntoView({ behavior: "smooth" }));
   };
 
@@ -518,14 +578,16 @@ export default function RegistrationFlow() {
                     {/* College details (highlighted box) */}
                     <div className="rounded-2xl border-2 border-primary/20 bg-primary/[0.03] p-4 sm:p-5">
                       <FieldShell id="intern-college" label="Name of college / university" required error={errors.college}>
-                        <IconInput
+                        <CollegeCombobox
                           id="intern-college"
-                          icon={Building2}
-                          autoComplete="organization"
                           value={details.college}
-                          onChange={(e) => update("college", e.target.value)}
-                          placeholder="Enter your college or university name"
-                          error={errors.college}
+                          collegeId={details.collegeId}
+                          invalid={!!errors.college}
+                          describedBy={errors.college ? "intern-college-error" : undefined}
+                          onChange={({ value, collegeId }) => {
+                            setDetails((d) => ({ ...d, college: value, collegeId }));
+                            setErrors((e) => ({ ...e, college: undefined }));
+                          }}
                         />
                       </FieldShell>
                       <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -839,23 +901,32 @@ export default function RegistrationFlow() {
                       </FieldShell>
                     </div>
 
+                    {serverError ? (
+                      <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm leading-6 text-red-700 ring-1 ring-red-200">
+                        {serverError}
+                      </p>
+                    ) : null}
+
                     <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:justify-between">
                       <button
                         type="button"
+                        disabled={submitting}
                         onClick={() => {
                           setErrors({});
+                          setServerError("");
                           setStage("form");
                           revealForm();
                         }}
-                        className={secondaryBtn}
+                        className={`${secondaryBtn} disabled:cursor-not-allowed disabled:opacity-60`}
                       >
                         <ArrowLeft className="size-4" /> Edit details
                       </button>
                       <button
                         type="submit"
-                        className={`${primaryBtn} intern-glare bg-primary text-white shadow-[0_12px_26px_rgba(2,66,162,0.25)] hover:-translate-y-0.5`}
+                        disabled={submitting}
+                        className={`${primaryBtn} intern-glare bg-primary text-white shadow-[0_12px_26px_rgba(2,66,162,0.25)] hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0`}
                       >
-                        Submit payment details <ArrowRight className="size-4" />
+                        {submitting ? "Submitting…" : "Submit payment details"} <ArrowRight className="size-4" />
                       </button>
                     </div>
                   </form>
@@ -871,7 +942,12 @@ export default function RegistrationFlow() {
                   <h4 id={REGISTRATION_FOCUS_ID} tabIndex={-1} className="intern-display mt-5 text-[1.9rem] leading-tight text-slate-950 outline-none">
                     Registration submitted
                   </h4>
-                  <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">
+                  {registrationNo ? (
+                    <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-primary/[0.06] px-4 py-2 text-sm text-slate-600 ring-1 ring-primary/15">
+                      Registration no. <strong className="text-primary">{registrationNo}</strong>
+                    </p>
+                  ) : null}
+                  <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">
                     Thank you{details.firstName ? `, ${details.firstName.trim()}` : ""}! Our team will verify your payment and get
                     in touch on <strong className="text-slate-900">{details.email}</strong> or{" "}
                     <strong className="text-slate-900">{details.phone}</strong>.
