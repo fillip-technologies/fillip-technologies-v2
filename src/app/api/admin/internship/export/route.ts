@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   const header = [
     "Registration no", "Submitted (UTC)", "Name", "First name", "Middle name", "Last name", "Email", "Phone", "Alt phone",
-    "Gender", "State", "City", "College", "Custom college", "Course", "Batch year", "Enrolment no", "Last passed course",
+    "Gender", "State", "City", "College", "Custom college", "Branch", "Batch year", "Enrolment no", "Last passed course",
     "Percentage / grade", "ID card on file", "Track", "Mode", "Transaction ID", "Payment date", "Payment reference", "Amount",
     "Status", "Batch", "Verified by", "Rejection reason", "Notes",
   ];
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     lines.push(
       [
         r.registrationNo, r.createdAt, r.name, r.firstName, r.middleName, r.lastName, r.email, r.phone, r.altPhone,
-        r.gender, r.state, r.city, r.collegeName, r.collegeIsCustom ? "yes" : "no", r.course, r.batch, r.enrolmentNo,
+        r.gender === "Prefer not to say" ? "" : r.gender, r.state, r.city, r.collegeName, r.collegeIsCustom ? "yes" : "no", r.course, r.batch, r.enrolmentNo,
         r.lastCourse, r.percentage, r.idCard ? "yes" : "no", r.domain, r.mode, r.payment.transactionId, r.payment.date,
         r.payment.reference, r.payment.amount, r.status, r.batchName, r.verifiedBy, r.rejectionReason, r.adminNotes,
       ]
