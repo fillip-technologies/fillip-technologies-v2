@@ -2,6 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { CollegeModel } from "@/server/db/models";
+import { rankColleges, type FuzzyCandidate } from "./college-fuzzy";
 
 /** Lowercase, strip punctuation, collapse spaces: the dedupe key for a college name. */
 export function normalizeCollegeName(name: string): string {
@@ -22,19 +23,52 @@ export function cleanCollegeName(name: string): string {
 
 export type CollegeOption = { id: string; name: string; city: string | null; state: string | null };
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/* ------------------------------------------------------------------ */
+/* Fuzzy typeahead                                                     */
 
-/** Typeahead: approved colleges whose name starts with, or has a word starting with, `q`. */
+type CachedCollege = FuzzyCandidate & CollegeOption;
+
+// Approved colleges, held in memory for fuzzy ranking. Refreshed every minute
+// and cleared by admin college actions (invalidateCollegeCache).
+const CACHE_TTL_MS = 60 * 1000;
+const globalForColleges = globalThis as unknown as {
+  approvedColleges?: { at: number; rows: Promise<CachedCollege[]> };
+};
+
+export function invalidateCollegeCache(): void {
+  globalForColleges.approvedColleges = undefined;
+}
+
+async function approvedColleges(): Promise<CachedCollege[]> {
+  const cached = globalForColleges.approvedColleges;
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.rows;
+  const rows = (async () => {
+    await dbConnect();
+    const docs = await CollegeModel.find({ status: "approved" }, { name: 1, normalized_name: 1, city: 1, state: 1, usage_count: 1 }).lean();
+    return docs.map((d) => ({
+      id: String(d._id),
+      name: d.name,
+      normalized: d.normalized_name,
+      city: d.city ?? null,
+      state: d.state ?? null,
+      usageCount: d.usage_count ?? 0,
+    }));
+  })();
+  globalForColleges.approvedColleges = { at: Date.now(), rows };
+  rows.catch(() => invalidateCollegeCache()); // don't cache a failed load
+  return rows;
+}
+
+/**
+ * Typeahead: approved colleges ranked by fuzzy match, so typos ("collage"),
+ * initials ("AN college" -> "A.N. College"), acronyms ("nit patna") and
+ * abbreviations ("patna univ") all find the right college.
+ */
 export async function searchColleges(q: string, limit = 10): Promise<CollegeOption[]> {
   const norm = normalizeCollegeName(q);
   if (norm.length < 2) return [];
-  await dbConnect();
-  const re = new RegExp(`(^|\\s)${escapeRegex(norm)}`);
-  const docs = await CollegeModel.find({ status: "approved", normalized_name: re })
-    .sort({ usage_count: -1, normalized_name: 1 })
-    .limit(limit)
-    .lean();
-  return docs.map((d) => ({ id: String(d._id), name: d.name, city: d.city ?? null, state: d.state ?? null }));
+  const ranked = rankColleges(norm, await approvedColleges(), limit);
+  return ranked.map(({ id, name, city, state }) => ({ id, name, city, state }));
 }
 
 export type ResolvedCollege = { id: Types.ObjectId; name: string; isCustom: boolean };

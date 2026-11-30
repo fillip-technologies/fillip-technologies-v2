@@ -1,6 +1,7 @@
 import "server-only";
 import { dbConnect } from "@/lib/db";
 import { CollegeModel } from "@/server/db/models";
+import { searchColleges } from "./colleges";
 
 export type AdminCollege = {
   id: string;
@@ -61,8 +62,14 @@ export async function countColleges(): Promise<{ approved: number; pending: numb
 /** Approved colleges for the "merge into" picker (name search, small page). */
 export async function searchApprovedForMerge(q: string): Promise<AdminCollege[]> {
   await dbConnect();
-  const query: Record<string, unknown> = { status: "approved" };
-  if (q.trim()) query.name = new RegExp(escapeRegex(q.trim()), "i");
-  const docs = await CollegeModel.find(query).sort({ usage_count: -1, normalized_name: 1 }).limit(8).lean();
+  if (q.trim().length >= 2) {
+    // Same fuzzy ranking as the registration dropdown, so near-duplicates show up.
+    const ranked = await searchColleges(q, 8);
+    if (!ranked.length) return [];
+    const docs = await CollegeModel.find({ _id: { $in: ranked.map((r) => r.id) } }).lean();
+    const byId = new Map(docs.map((d) => [String(d._id), d]));
+    return ranked.flatMap((r) => (byId.has(r.id) ? [toAdminCollege(byId.get(r.id))] : []));
+  }
+  const docs = await CollegeModel.find({ status: "approved" }).sort({ usage_count: -1, normalized_name: 1 }).limit(8).lean();
   return docs.map(toAdminCollege);
 }

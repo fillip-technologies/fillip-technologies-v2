@@ -6,11 +6,14 @@ import { UNAUTHORIZED, type SaveState } from "@/server/content/types";
 import { dbConnect } from "@/lib/db";
 import { CollegeModel, InternshipRegistrationModel } from "@/server/db/models";
 import { COLLEGE_NAME_MAX } from "./constants";
-import { cleanCollegeName, normalizeCollegeName } from "./colleges";
+import { cleanCollegeName, invalidateCollegeCache, normalizeCollegeName } from "./colleges";
 import { searchApprovedForMerge, type AdminCollege } from "./college-admin";
 
 const PATHS = ["/admin/internship/colleges", "/admin/internship"];
-const refresh = () => PATHS.forEach((p) => revalidatePath(p));
+const refresh = () => {
+  invalidateCollegeCache(); // the registration dropdown sees changes immediately
+  PATHS.forEach((p) => revalidatePath(p));
+};
 const isId = (id: string) => /^[a-f0-9]{24}$/i.test(id);
 const fail = (message: string): SaveState => ({ ok: false, message });
 

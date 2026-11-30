@@ -15,8 +15,6 @@ const PHONE_RE = /^[0-9+()\-\s]{10,16}$/;
 const PERCENT_RE = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?|O|[A-F][+-]?)$/i;
 const trimmed = (max: number) => z.string().trim().max(max);
 
-const todayIso = () => new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10); // tolerate any timezone
-
 /**
  * Text fields of POST /api/internship (multipart). Mirrors the client-side
  * RegistrationFlow rules. The college ID card arrives as a file and is checked
@@ -51,13 +49,6 @@ export const registrationSchema = z
     percentage: trimmed(6).regex(PERCENT_RE, "Enter a percentage like 78.5 or a grade like A+."),
 
     agreed: z.literal(true, { message: "Please agree to the terms & conditions." }),
-
-    transactionId: trimmed(60).min(4, "Enter the transaction ID from your payment."),
-    reference: trimmed(80).default(""),
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Select the payment date.")
-      .refine((v) => v <= todayIso(), "Payment date can't be in the future."),
   })
   .refine((v) => !!v.collegeId || v.college.length >= 2, {
     path: ["college"],
@@ -77,3 +68,10 @@ export const ID_CARD_MAX_BYTES = ID_CARD_MAX_MB * 1024 * 1024;
 /** "First Middle Last" with empty parts dropped. */
 export const fullNameOf = (i: Pick<RegistrationInput, "firstName" | "middleName" | "lastName">) =>
   [i.firstName, i.middleName, i.lastName].filter(Boolean).join(" ");
+
+/** Body of POST /api/internship/verify: the Razorpay Checkout success response. */
+export const verifyPaymentSchema = z.object({
+  razorpay_order_id: z.string().regex(/^order_[A-Za-z0-9]+$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
+  razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
+});

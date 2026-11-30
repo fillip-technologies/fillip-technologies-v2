@@ -6,11 +6,13 @@ import { ID_CARD_MAX_BYTES, ID_CARD_TYPES, registrationSchema } from "@/server/i
 import { resolveCollege } from "@/server/internship/colleges";
 import {
   assertNotDuplicate,
-  createRegistration,
   DuplicateRegistrationError,
+  setRegistrationOrder,
+  upsertUnpaidRegistration,
   type IdCardFile,
 } from "@/server/internship/queries";
-import { notifyTeamOfRegistration, sendRegistrationReceived } from "@/server/internship/mail";
+import { REGISTRATION_AMOUNT_PAISE } from "@/server/internship/constants";
+import { createOrder, isRazorpayConfigured, razorpayKeyId } from "@/server/razorpay";
 import { CollegeModel } from "@/server/db/models";
 import { parseClientLocation } from "@/server/contact/schema";
 import { resolveLeadLocation } from "@/server/contact/geo";
@@ -19,15 +21,25 @@ import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-// Each registration writes a record, uploads a file, may create a college and sends emails.
+// Each registration writes a record, uploads a file, may create a college and opens a Razorpay order.
 const MAX_SUBMISSIONS = 5;
 const WINDOW_MS = 10 * 60 * 1000;
 
 const fieldError = (field: string, message: string, status = 422) =>
   NextResponse.json({ ok: false, message, errors: { [field]: [message] } }, { status });
 
-// POST /api/internship: public. Create an internship registration (multipart: fields + `idCard` file).
+// POST /api/internship: public. Save an (unpaid) internship registration and
+// open a Razorpay order for the fee (multipart: fields + `idCard` file). The
+// browser then runs Razorpay Checkout and confirms via /api/internship/verify.
 export async function POST(request: Request) {
+  if (!isRazorpayConfigured()) {
+    console.error("POST /api/internship: Razorpay keys are not set.");
+    return NextResponse.json(
+      { ok: false, message: "Online payment is temporarily unavailable. Please try again later." },
+      { status: 503 }
+    );
+  }
+
   const ip = clientIp(request);
   const limit = await rateLimit(`internship:${ip}`, MAX_SUBMISSIONS, WINDOW_MS);
   if (!limit.ok) {
@@ -69,9 +81,6 @@ export async function POST(request: Request) {
     lastCourse: str("lastCourse"),
     percentage: str("percentage"),
     agreed: str("agreed") === "true",
-    transactionId: str("transactionId"),
-    reference: str("reference"),
-    date: str("date"),
   });
   if (!parsed.success) {
     return NextResponse.json(
@@ -94,11 +103,13 @@ export async function POST(request: Request) {
 
   try {
     // Reject duplicates before uploading or touching colleges, so a refused request leaves nothing behind.
-    await assertNotDuplicate({ email: data.email, transactionId: data.transactionId, domain });
+    await assertNotDuplicate({ email: data.email, domain });
 
-    // Store the ID card on Cloudinary (raw, served to admins via an authenticated proxy).
-    // Not fatal: it is also attached to the team email below.
-    let idCardFile: IdCardFile | null = null;
+    // Store the ID card on Cloudinary (raw, served to admins via an authenticated
+    // proxy); if that isn't possible, keep the bytes in the database instead.
+    const fileMeta = { filename: idCard.name || `id-card.${ext}`, type: idCard.type };
+    let idCardFile: IdCardFile = { url: null, ...fileMeta };
+    let idCardBlob: Buffer | null = idCardBytes;
     if (isCloudinaryConfigured) {
       try {
         const { secure_url } = await uploadBuffer(idCardBytes, {
@@ -108,7 +119,8 @@ export async function POST(request: Request) {
           use_filename: false,
           unique_filename: false,
         });
-        idCardFile = { url: secure_url, filename: idCard.name || `id-card.${ext}`, type: idCard.type };
+        idCardFile = { url: secure_url, ...fileMeta };
+        idCardBlob = null;
       } catch (err) {
         console.error("Internship ID card upload failed:", err);
       }
@@ -124,9 +136,10 @@ export async function POST(request: Request) {
     }
     const location = await resolveLeadLocation(parseClientLocation(clientLocation), request);
 
-    const registration = await createRegistration(data, college, {
+    const registration = await upsertUnpaidRegistration(data, college, {
       domain,
       idCard: idCardFile,
+      idCardBlob,
       location,
       ip: ip === "unknown" ? null : ip,
     });
@@ -134,22 +147,36 @@ export async function POST(request: Request) {
     // Popularity signal for dropdown ordering. Best-effort.
     CollegeModel.updateOne({ _id: college.id }, { $inc: { usage_count: 1 } }).catch(() => {});
 
-    // Emails are best-effort: the registration is saved, a mail failure must not fail it.
-    const safeName = registration.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "student";
-    await Promise.allSettled([
-      notifyTeamOfRegistration(registration, [
-        { filename: `id-card-${safeName}.${ext}`, content: idCardBytes, contentType: idCard.type },
-      ]),
-      sendRegistrationReceived(registration),
-    ]).then((results) => {
-      for (const r of results) if (r.status === "rejected") console.error("Internship email failed:", r.reason);
-    });
+    // Reuse the order of a retried registration so a payment made on it still matches.
+    let orderId = registration.payment.orderId;
+    if (!orderId) {
+      const order = await createOrder({
+        amount: REGISTRATION_AMOUNT_PAISE,
+        receipt: registration.registrationNo,
+        notes: { registration_no: registration.registrationNo, registration_id: registration.id, track: domain },
+      });
+      orderId = order.id;
+      await setRegistrationOrder(registration.id, orderId);
+    }
 
-    return NextResponse.json({ ok: true, registrationNo: registration.registrationNo }, { status: 201 });
+    return NextResponse.json(
+      {
+        ok: true,
+        registrationNo: registration.registrationNo,
+        checkout: {
+          key: razorpayKeyId(),
+          orderId,
+          amount: REGISTRATION_AMOUNT_PAISE,
+          currency: "INR",
+          description: `Internship registration: ${domain}`,
+          prefill: { name: registration.name, email: registration.email, contact: registration.phone },
+        },
+      },
+      { status: 201 }
+    );
   } catch (err) {
     if (err instanceof DuplicateRegistrationError) {
-      const errors = err.field === "transactionId" ? { transactionId: [err.message] } : { email: [err.message] };
-      return NextResponse.json({ ok: false, message: err.message, errors }, { status: 409 });
+      return NextResponse.json({ ok: false, message: err.message, errors: { email: [err.message] } }, { status: 409 });
     }
     console.error("POST /api/internship failed:", err);
     return NextResponse.json({ ok: false, message: "Something went wrong. Please try again." }, { status: 500 });

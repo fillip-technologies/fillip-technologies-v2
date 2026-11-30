@@ -52,16 +52,21 @@ async function send(to: string, subject: string, html: string, replyTo?: string,
   await transporter.sendMail({ from, to, subject, html, replyTo, attachments });
 }
 
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
+
 const summaryTable = (r: Registration) =>
   `<table style="width:100%;border-collapse:collapse;font-size:13px">${[
     row("Registration no.", `<strong>${esc(r.registrationNo)}</strong>`),
     row("Name", esc(r.name)),
     row("Track", esc(r.domain)),
     row("Mode", esc(r.mode)),
-    row("Transaction ID", esc(r.payment.transactionId)),
+    row("Amount paid", `₹${r.payment.amount}`),
+    row("Payment ID", esc(r.payment.paymentId ?? "—")),
+    r.payment.paidAt ? row("Paid on", esc(fmtDate(r.payment.paidAt))) : "",
   ].join("")}</table>`;
 
-/** Team inbox: a new registration needs payment verification. */
+/** Team inbox: a new paid registration. */
 export async function notifyTeamOfRegistration(r: Registration, attachments: MailAttachment[] = []): Promise<void> {
   if (!COMPANY.email) return;
   const body = `<table style="width:100%;border-collapse:collapse;font-size:13px">${[
@@ -76,9 +81,9 @@ export async function notifyTeamOfRegistration(r: Registration, attachments: Mai
     row("Enrolment no.", esc(r.enrolmentNo)),
     row("Last passed", `${esc(r.lastCourse)} · ${esc(r.percentage)}`),
     row("Track / mode", `${esc(r.domain)} · ${esc(r.mode)}`),
-    row("Transaction", `${esc(r.payment.transactionId)} (${esc(r.payment.date)})`),
+    row("Payment", `₹${r.payment.amount} · ${esc(r.payment.paymentId ?? "—")}${r.payment.method ? ` · ${esc(r.payment.method)}` : ""}`),
     r.location ? row("Location", esc(r.location.label)) : "",
-  ].join("")}</table><p style="margin-top:16px">The college ID card is attached. Verify the payment in the admin panel under <strong>Internships</strong>.</p>`;
+  ].join("")}</table><p style="margin-top:16px">Paid via Razorpay. The college ID card is attached. Allot a batch in the admin panel under <strong>Internships</strong>.</p>`;
   await send(
     COMPANY.email,
     `New internship registration: ${r.name} (${r.registrationNo})`,
@@ -88,38 +93,30 @@ export async function notifyTeamOfRegistration(r: Registration, attachments: Mai
   );
 }
 
-/** Student: registration received, payment under verification. */
-export async function sendRegistrationReceived(r: Registration): Promise<void> {
-  const body = `<p>Hi ${esc(r.name.split(/\s+/)[0])},</p>
-    <p>Thanks for registering for the ${esc(r.domain)} internship. We have received your details and our team will verify your payment shortly.</p>
+/** Student: payment successful (receipt). */
+export async function sendPaymentReceipt(r: Registration): Promise<void> {
+  const body = `<p>Hi ${esc(r.firstName)},</p>
+    <p>Thank you for registering for the ${esc(r.domain)} internship. Your payment of <strong>₹${r.payment.amount}</strong> was successful. This email is your registration receipt.</p>
     ${summaryTable(r)}
-    <p style="margin-top:16px">Please quote your registration number in any communication with us.</p>`;
-  await send(r.email, `Registration received: ${r.registrationNo}`, shell("Registration received", body), COMPANY.email || undefined);
-}
-
-/** Student: payment verified (receipt). */
-export async function sendPaymentVerified(r: Registration): Promise<void> {
-  const body = `<p>Hi ${esc(r.name.split(/\s+/)[0])},</p>
-    <p>Your payment of <strong>₹${r.payment.amount}</strong> has been verified. This email is your registration receipt.</p>
-    ${summaryTable(r)}
-    <p style="margin-top:16px">Next, you will receive your batch allotment and class routine, followed by your ${esc(ENGINEERS_CLINIC.name)} login details.</p>`;
-  await send(r.email, `Payment verified: ${r.registrationNo}`, shell("Payment verified", body), COMPANY.email || undefined);
+    <p style="margin-top:16px">Next, you will receive your batch allotment and class routine, followed by your ${esc(ENGINEERS_CLINIC.name)} login details. Please quote your registration number in any communication with us.</p>`;
+  await send(r.email, `Payment successful: ${r.registrationNo}`, shell("Registration confirmed", body), COMPANY.email || undefined);
 }
 
 /** Student: batch allotted. */
 export async function sendBatchAllotted(r: Registration): Promise<void> {
-  const body = `<p>Hi ${esc(r.name.split(/\s+/)[0])},</p>
+  const body = `<p>Hi ${esc(r.firstName)},</p>
     <p>You have been allotted to ${r.batchName ? `<strong>${esc(r.batchName)}</strong>` : "a batch"} for ${esc(r.domain)} (${esc(r.mode)}).</p>
     ${summaryTable(r)}
     <p style="margin-top:16px">Your class routine and ${esc(ENGINEERS_CLINIC.name)} login details will follow from our team.</p>`;
   await send(r.email, `Batch allotted: ${r.registrationNo}`, shell("Batch allotted", body), COMPANY.email || undefined);
 }
 
-/** Student: payment could not be verified. */
-export async function sendPaymentRejected(r: Registration): Promise<void> {
-  const body = `<p>Hi ${esc(r.name.split(/\s+/)[0])},</p>
-    <p>We could not verify the payment for registration <strong>${esc(r.registrationNo)}</strong>.</p>
+/** Student: registration not accepted. */
+export async function sendRegistrationRejected(r: Registration): Promise<void> {
+  const body = `<p>Hi ${esc(r.firstName)},</p>
+    <p>We are unable to accept your internship registration <strong>${esc(r.registrationNo)}</strong>.</p>
     ${r.rejectionReason ? `<p style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px">${esc(r.rejectionReason)}</p>` : ""}
-    <p>Please contact us${COMPANY.email ? ` at ${esc(COMPANY.email)}` : ""} or register again with the correct transaction details.</p>`;
-  await send(r.email, `Payment could not be verified: ${r.registrationNo}`, shell("Payment not verified", body), COMPANY.email || undefined);
+    ${r.payment.paymentId ? "<p>If a refund applies, our team will process it to your original payment method.</p>" : ""}
+    <p>Please contact us${COMPANY.email ? ` at ${esc(COMPANY.email)}` : ""} if you have any questions.</p>`;
+  await send(r.email, `Registration update: ${r.registrationNo}`, shell("Registration not accepted", body), COMPANY.email || undefined);
 }

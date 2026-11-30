@@ -6,7 +6,18 @@ import type { LeadLocation } from "@/server/contact/geo";
 import { REGISTRATION_AMOUNT, REGISTRATION_STATUSES, type RegistrationStatus } from "./constants";
 import { fullNameOf, type RegistrationInput } from "./schema";
 
-export type IdCardFile = { url: string; filename: string; type: string };
+/** Stored ID card. `url` is null when the file is kept in the database instead of Cloudinary. */
+export type IdCardFile = { url: string | null; filename: string; type: string };
+
+export type RegistrationPayment = {
+  amount: number; // INR
+  currency: string;
+  orderId: string | null;
+  paymentId: string | null;
+  method: string | null;
+  paidAt: string | null;
+  confirmedVia: string | null;
+};
 
 export type Registration = {
   id: string;
@@ -34,12 +45,12 @@ export type Registration = {
   domain: string;
   mode: string;
   termsAcceptedAt: string;
-  payment: { transactionId: string; reference: string | null; date: string; amount: number };
+  payment: RegistrationPayment;
   status: RegistrationStatus;
   adminNotes: string | null;
   rejectionReason: string | null;
-  verifiedBy: string | null;
-  verifiedAt: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
   batchName: string | null;
   location: LeadLocation | null;
   ip: string | null;
@@ -47,8 +58,11 @@ export type Registration = {
   deletedAt: string | null;
 };
 
+const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toRegistration(d: any): Registration {
+  const p = d.payment ?? {};
   return {
     id: String(d._id),
     registrationNo: d.registration_no,
@@ -70,29 +84,38 @@ function toRegistration(d: any): Registration {
     enrolmentNo: d.enrolment_no ?? "",
     lastCourse: d.last_course ?? "",
     percentage: d.percentage ?? "",
-    idCard: d.id_card?.url ? (d.id_card as IdCardFile) : null,
+    // Explicit fields only: never pass the stored file bytes along.
+    idCard: d.id_card?.filename
+      ? { url: d.id_card.url ?? null, filename: d.id_card.filename, type: d.id_card.type ?? "" }
+      : null,
     trackId: d.track_id ?? "",
     domain: d.domain,
     mode: d.mode,
     termsAcceptedAt: new Date(d.terms_accepted_at).toISOString(),
     payment: {
-      transactionId: d.payment.transaction_id,
-      reference: d.payment.reference ?? null,
-      date: d.payment.date,
-      amount: d.payment.amount,
+      amount: p.amount ?? REGISTRATION_AMOUNT,
+      currency: p.currency ?? "INR",
+      orderId: p.razorpay_order_id ?? null,
+      paymentId: p.razorpay_payment_id ?? null,
+      method: p.method ?? null,
+      paidAt: iso(p.paid_at),
+      confirmedVia: p.confirmed_via ?? null,
     },
     status: d.status,
     adminNotes: d.admin_notes ?? null,
     rejectionReason: d.rejection_reason ?? null,
-    verifiedBy: d.verified_by ?? null,
-    verifiedAt: d.verified_at ? new Date(d.verified_at).toISOString() : null,
+    reviewedBy: d.reviewed_by ?? null,
+    reviewedAt: iso(d.reviewed_at),
     batchName: d.batch_name ?? null,
     location: (d.location as LeadLocation) ?? null,
     ip: d.ip ?? null,
     createdAt: new Date(d.created_at).toISOString(),
-    deletedAt: d.deleted_at ? new Date(d.deleted_at).toISOString() : null,
+    deletedAt: iso(d.deleted_at),
   };
 }
+
+/** Excluded from every read that builds a Registration. */
+const NO_BLOB = { id_card_blob: 0 } as const;
 
 async function nextRegistrationNo(): Promise<string> {
   const counter = await CounterModel.findOneAndUpdate(
@@ -104,91 +127,146 @@ async function nextRegistrationNo(): Promise<string> {
 }
 
 export class DuplicateRegistrationError extends Error {
-  constructor(public field: "transactionId" | "email", message: string) {
+  constructor(message: string) {
     super(message);
   }
 }
 
+/** Live (not rejected, not binned) registration for this email + track. */
+const liveFilter = (email: string, domain: string) => ({
+  email: email.toLowerCase(),
+  domain,
+  status: { $ne: "rejected" as const },
+  deleted_at: null,
+});
+
 /**
- * Throws DuplicateRegistrationError if this email already has a live
- * registration for the track, or the transaction ID was already used. Called
- * before a college is resolved (so a rejected request creates no records) and
- * again inside createRegistration to close the race window.
+ * Throws DuplicateRegistrationError if this email already has a *paid*
+ * registration for the track. An unpaid one doesn't block: it is reused, so a
+ * student who abandoned the payment can simply register again.
  */
-export async function assertNotDuplicate(input: Pick<RegistrationInput, "email" | "transactionId"> & { domain: string }): Promise<void> {
+export async function assertNotDuplicate(input: { email: string; domain: string }): Promise<void> {
   await dbConnect();
-  const email = input.email.toLowerCase();
-
-  // One live registration per email per track (rejected / binned ones don't block a retry).
-  const existing = await InternshipRegistrationModel.exists({
-    email,
-    domain: input.domain,
-    status: { $ne: "rejected" },
-    deleted_at: null,
-  });
-  if (existing) {
-    throw new DuplicateRegistrationError("email", `This email is already registered for ${input.domain}.`);
-  }
-
-  const key = input.transactionId.replace(/\s+/g, "").toUpperCase();
-  if (await InternshipRegistrationModel.exists({ "payment.transaction_key": key })) {
-    throw new DuplicateRegistrationError("transactionId", "This transaction ID has already been used.");
+  const existing = await InternshipRegistrationModel.findOne(liveFilter(input.email, input.domain), { status: 1 }).lean();
+  if (existing && existing.status !== "unpaid") {
+    throw new DuplicateRegistrationError(`This email is already registered for ${input.domain}.`);
   }
 }
 
-/** Create a registration. Throws DuplicateRegistrationError on a repeat transaction / email+track. */
-export async function createRegistration(
+export type RegistrationExtras = {
+  domain: string;
+  idCard: IdCardFile;
+  /** Set when the card couldn't go to Cloudinary. */
+  idCardBlob: Buffer | null;
+  location: LeadLocation | null;
+  ip: string | null;
+};
+
+/**
+ * Create an unpaid registration, or refresh the student's existing unpaid one
+ * for the same track (keeping its registration number). Payment comes later.
+ */
+export async function upsertUnpaidRegistration(
   input: RegistrationInput,
   college: { id: Types.ObjectId; name: string; isCustom: boolean },
-  extras: { domain: string; idCard: IdCardFile | null; location: LeadLocation | null; ip: string | null }
+  extras: RegistrationExtras
 ): Promise<Registration> {
-  await assertNotDuplicate({ ...input, domain: extras.domain }); // also checked earlier; this closes the race window
-  const email = input.email.toLowerCase();
-  const transactionKey = input.transactionId.replace(/\s+/g, "").toUpperCase();
+  await assertNotDuplicate({ email: input.email, domain: extras.domain });
+  const fields = {
+    name: fullNameOf(input),
+    first_name: input.firstName,
+    middle_name: input.middleName || null,
+    last_name: input.lastName || null,
+    phone: input.phone,
+    alt_phone: input.altPhone || null,
+    email: input.email.toLowerCase(),
+    gender: input.gender,
+    state: input.state,
+    city: input.city,
+    college_id: college.id,
+    college_name: college.name,
+    college_is_custom: college.isCustom,
+    course: input.course,
+    batch: input.batch,
+    enrolment_no: input.enrolment,
+    last_course: input.lastCourse,
+    percentage: input.percentage,
+    id_card: extras.idCard,
+    id_card_blob: extras.idCardBlob,
+    track_id: input.trackId,
+    domain: extras.domain,
+    mode: input.mode,
+    terms_accepted_at: new Date(),
+    location: extras.location,
+    ip: extras.ip,
+  };
 
-  try {
-    const doc = await InternshipRegistrationModel.create({
-      registration_no: await nextRegistrationNo(),
-      name: fullNameOf(input),
-      first_name: input.firstName,
-      middle_name: input.middleName || null,
-      last_name: input.lastName || null,
-      phone: input.phone,
-      alt_phone: input.altPhone || null,
-      email,
-      gender: input.gender,
-      state: input.state,
-      city: input.city,
-      college_id: college.id,
-      college_name: college.name,
-      college_is_custom: college.isCustom,
-      course: input.course,
-      batch: input.batch,
-      enrolment_no: input.enrolment,
-      last_course: input.lastCourse,
-      percentage: input.percentage,
-      id_card: extras.idCard,
-      track_id: input.trackId,
-      domain: extras.domain,
-      mode: input.mode,
-      terms_accepted_at: new Date(),
-      payment: {
-        transaction_id: input.transactionId,
-        transaction_key: transactionKey,
-        reference: input.reference || null,
-        date: input.date,
-        amount: REGISTRATION_AMOUNT,
+  const refreshed = await InternshipRegistrationModel.findOneAndUpdate(
+    { ...liveFilter(input.email, extras.domain), status: "unpaid" },
+    { $set: fields },
+    { returnDocument: "after", projection: NO_BLOB }
+  ).lean();
+  if (refreshed) return toRegistration(refreshed);
+
+  const doc = await InternshipRegistrationModel.create({
+    ...fields,
+    registration_no: await nextRegistrationNo(),
+    status: "unpaid",
+    payment: { amount: REGISTRATION_AMOUNT, currency: "INR" },
+  });
+  return toRegistration(doc.toObject());
+}
+
+/** Remember the Razorpay order created for this registration. */
+export async function setRegistrationOrder(id: string, orderId: string): Promise<void> {
+  await dbConnect();
+  await InternshipRegistrationModel.updateOne({ _id: id }, { $set: { "payment.razorpay_order_id": orderId } });
+}
+
+export async function getRegistrationByOrderId(orderId: string): Promise<Registration | null> {
+  await dbConnect();
+  const doc = await InternshipRegistrationModel.findOne({ "payment.razorpay_order_id": orderId }, NO_BLOB).lean();
+  return doc ? toRegistration(doc) : null;
+}
+
+/**
+ * Mark the registration owning `orderId` as paid. Idempotent: only the first
+ * confirmation (checkout callback, webhook or admin sync) flips it, and only
+ * that caller gets `newlyPaid: true` (so emails go out once).
+ */
+export async function markRegistrationPaid(
+  orderId: string,
+  payment: { paymentId: string; method: string | null; paidAt: Date; via: "checkout" | "webhook" | "admin-sync" }
+): Promise<{ registration: Registration | null; newlyPaid: boolean }> {
+  await dbConnect();
+  const updated = await InternshipRegistrationModel.findOneAndUpdate(
+    { "payment.razorpay_order_id": orderId, "payment.razorpay_payment_id": null },
+    {
+      $set: {
+        status: "paid",
+        "payment.razorpay_payment_id": payment.paymentId,
+        "payment.method": payment.method,
+        "payment.paid_at": payment.paidAt,
+        "payment.confirmed_via": payment.via,
       },
-      location: extras.location,
-      ip: extras.ip,
-    });
-    return toRegistration(doc.toObject());
-  } catch (err) {
-    if ((err as { code?: number }).code === 11000) {
-      throw new DuplicateRegistrationError("transactionId", "This transaction ID has already been used.");
-    }
-    throw err;
-  }
+    },
+    { returnDocument: "after", projection: NO_BLOB }
+  ).lean();
+  if (updated) return { registration: toRegistration(updated), newlyPaid: true };
+  return { registration: await getRegistrationByOrderId(orderId), newlyPaid: false };
+}
+
+/** The ID card's bytes when they are stored in the database (Cloudinary fallback). */
+export async function getIdCardBlob(id: string): Promise<Buffer | null> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  await dbConnect();
+  const doc = await InternshipRegistrationModel.findById(id, { id_card_blob: 1 }).lean();
+  const blob = doc?.id_card_blob as unknown;
+  if (!blob) return null;
+  if (Buffer.isBuffer(blob)) return blob;
+  // Lean reads return a BSON Binary.
+  const bin = blob as { buffer?: Uint8Array; value?: () => Uint8Array };
+  return Buffer.from(bin.buffer ?? bin.value?.() ?? []);
 }
 
 /* ------------------------------------------------------------------ */
@@ -222,7 +300,8 @@ function buildQuery(f: RegistrationFilters): QueryFilter<InternshipRegistrationD
       { email: re },
       { phone: re },
       { registration_no: re },
-      { "payment.transaction_id": re },
+      { "payment.razorpay_payment_id": re },
+      { "payment.razorpay_order_id": re },
       { college_name: re },
       { enrolment_no: re },
       { city: re },
@@ -239,7 +318,7 @@ export async function listRegistrations(
   const page = Math.max(f.page ?? 1, 1);
   const query = buildQuery(f);
   const [docs, total] = await Promise.all([
-    InternshipRegistrationModel.find(query)
+    InternshipRegistrationModel.find(query, NO_BLOB)
       .sort({ created_at: -1, _id: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)
@@ -252,7 +331,7 @@ export async function listRegistrations(
 /** All rows matching the filters (no paging), capped, for CSV export. */
 export async function listRegistrationsForExport(f: RegistrationFilters, cap = 5000): Promise<Registration[]> {
   await dbConnect();
-  const docs = await InternshipRegistrationModel.find(buildQuery(f)).sort({ created_at: -1 }).limit(cap).lean();
+  const docs = await InternshipRegistrationModel.find(buildQuery(f), NO_BLOB).sort({ created_at: -1 }).limit(cap).lean();
   return docs.map(toRegistration);
 }
 
@@ -265,7 +344,7 @@ export async function countByStatus(): Promise<Record<RegistrationStatus | "tras
     ]),
     InternshipRegistrationModel.countDocuments({ deleted_at: { $ne: null } }),
   ]);
-  const out = { pending: 0, verified: 0, rejected: 0, batch_allotted: 0, trashed } as Record<
+  const out = { unpaid: 0, paid: 0, rejected: 0, batch_allotted: 0, trashed } as Record<
     RegistrationStatus | "trashed",
     number
   >;
@@ -276,7 +355,7 @@ export async function countByStatus(): Promise<Record<RegistrationStatus | "tras
 export async function getRegistrationById(id: string): Promise<Registration | null> {
   if (!/^[a-f0-9]{24}$/i.test(id)) return null;
   await dbConnect();
-  const doc = await InternshipRegistrationModel.findById(id).lean();
+  const doc = await InternshipRegistrationModel.findById(id, NO_BLOB).lean();
   return doc ? toRegistration(doc) : null;
 }
 
@@ -290,24 +369,14 @@ export async function setRegistrationStatus(
 ): Promise<Registration | null> {
   if (!/^[a-f0-9]{24}$/i.test(id)) return null;
   await dbConnect();
-  const set: Record<string, unknown> = { status: next };
-  if (next === "verified" || next === "batch_allotted") {
-    set.verified_by = opts.by;
-    set.verified_at = new Date();
-    set.rejection_reason = null;
-  }
-  if (next === "rejected") {
-    set.rejection_reason = opts.reason || null;
-    set.verified_by = opts.by;
-    set.verified_at = new Date();
-  }
-  if (next === "pending") {
-    set.verified_by = null;
-    set.verified_at = null;
-  }
-  if (next === "batch_allotted") set.batch_name = opts.batchName || null;
-  if (next !== "batch_allotted") set.batch_name = null;
-  const doc = await InternshipRegistrationModel.findByIdAndUpdate(id, { $set: set }, { returnDocument: "after" }).lean();
+  const set: Record<string, unknown> = {
+    status: next,
+    reviewed_by: opts.by,
+    reviewed_at: new Date(),
+    rejection_reason: next === "rejected" ? opts.reason || null : null,
+    batch_name: next === "batch_allotted" ? opts.batchName || null : null,
+  };
+  const doc = await InternshipRegistrationModel.findByIdAndUpdate(id, { $set: set }, { returnDocument: "after", projection: NO_BLOB }).lean();
   return doc ? toRegistration(doc) : null;
 }
 

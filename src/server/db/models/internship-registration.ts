@@ -30,9 +30,10 @@ const registrationSchema = new Schema(
     last_course: { type: String, required: true },
     percentage: { type: String, required: true }, // percentage or letter grade, as entered
 
-    // College ID card upload (Cloudinary raw file), or null if storage failed /
-    // isn't configured (the card is still attached to the team email).
-    id_card: { type: Schema.Types.Mixed, default: null }, // { url, filename, type }
+    // College ID card: Cloudinary raw file (url), or url null with the bytes in id_card_blob.
+    id_card: { type: Schema.Types.Mixed, default: null }, // { url | null, filename, type }
+    // Fallback copy of the ID card when Cloudinary is unavailable. Never sent to the browser.
+    id_card_blob: { type: Buffer, default: null },
 
     track_id: { type: String, required: true },
     domain: { type: String, required: true }, // track title
@@ -40,26 +41,29 @@ const registrationSchema = new Schema(
 
     terms_accepted_at: { type: Date, required: true },
 
+    // Razorpay. The order is created at registration; payment fields are filled
+    // once the payment is confirmed (checkout callback, webhook or admin sync).
     payment: {
-      transaction_id: { type: String, required: true },
-      // Upper-cased transaction id used for the unique index (dedupe).
-      transaction_key: { type: String, required: true },
-      reference: { type: String, default: null },
-      date: { type: String, required: true }, // YYYY-MM-DD as entered
-      amount: { type: Number, required: true },
+      amount: { type: Number, required: true }, // INR
+      currency: { type: String, default: "INR" },
+      razorpay_order_id: { type: String, default: null },
+      razorpay_payment_id: { type: String, default: null },
+      method: { type: String, default: null }, // upi / card / netbanking / wallet ...
+      paid_at: { type: Date, default: null },
+      confirmed_via: { type: String, default: null }, // checkout | webhook | admin-sync
     },
 
-    // pending -> verified | rejected -> batch_allotted
     status: {
       type: String,
       required: true,
-      enum: ["pending", "verified", "rejected", "batch_allotted"],
-      default: "pending",
+      enum: ["unpaid", "paid", "batch_allotted", "rejected"],
+      default: "unpaid",
     },
     admin_notes: { type: String, default: null },
     rejection_reason: { type: String, default: null },
-    verified_by: { type: String, default: null },
-    verified_at: { type: Date, default: null },
+    // Admin who last changed the status (reject / batch allotment).
+    reviewed_by: { type: String, default: null },
+    reviewed_at: { type: Date, default: null },
     batch_name: { type: String, default: null },
 
     location: { type: Schema.Types.Mixed, default: null },
@@ -72,7 +76,14 @@ const registrationSchema = new Schema(
   { collection: "internship_registrations", versionKey: false }
 );
 registrationSchema.index({ registration_no: 1 }, { unique: true });
-registrationSchema.index({ "payment.transaction_key": 1 }, { unique: true });
+registrationSchema.index(
+  { "payment.razorpay_order_id": 1 },
+  { unique: true, partialFilterExpression: { "payment.razorpay_order_id": { $type: "string" } } }
+);
+registrationSchema.index(
+  { "payment.razorpay_payment_id": 1 },
+  { unique: true, partialFilterExpression: { "payment.razorpay_payment_id": { $type: "string" } } }
+);
 registrationSchema.index({ created_at: -1 });
 registrationSchema.index({ status: 1, deleted_at: 1 });
 registrationSchema.index({ email: 1, domain: 1 });

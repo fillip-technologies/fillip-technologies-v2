@@ -1,21 +1,22 @@
 "use client";
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { Check, Copy, Download, Eye, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, Eye, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import type { Registration } from "@/server/internship/queries";
 import { STATUS_LABELS, STATUS_TRANSITIONS, type RegistrationStatus } from "@/server/internship/constants";
 import {
   deleteRegistrationForeverAction,
   restoreRegistrationAction,
   saveRegistrationNotesAction,
+  syncRegistrationPaymentAction,
   trashRegistrationAction,
   updateRegistrationStatusAction,
 } from "@/server/internship/actions";
 import ConfirmButton from "../ConfirmButton";
 
 const STATUS_STYLES: Record<RegistrationStatus, string> = {
-  pending: "border-amber-300 bg-amber-50 text-amber-800",
-  verified: "border-emerald-300 bg-emerald-50 text-emerald-700",
+  unpaid: "border-amber-300 bg-amber-50 text-amber-800",
+  paid: "border-emerald-300 bg-emerald-50 text-emerald-700",
   rejected: "border-rose-300 bg-rose-50 text-rose-700",
   batch_allotted: "border-sky-300 bg-sky-50 text-sky-700",
 };
@@ -78,10 +79,15 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
                   ) : null}
                 </td>
                 <td className="px-4 py-3 text-heading">
-                  <p className="font-mono text-xs">{r.payment.transactionId}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {r.payment.date} · ₹{r.payment.amount}
-                  </p>
+                  <p className="font-medium">₹{r.payment.amount}</p>
+                  {r.payment.paymentId ? (
+                    <>
+                      <p className="font-mono text-xs">{r.payment.paymentId}</p>
+                      {r.payment.method ? <p className="text-xs uppercase text-muted-foreground">{r.payment.method}</p> : null}
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Not paid</p>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <StatusBadge status={r.status} />
@@ -95,7 +101,7 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
                       <BinActions id={r.id} />
                     ) : (
                       <>
-                        {r.status === "pending" ? <QuickVerify id={r.id} /> : null}
+                        {r.status === "unpaid" && r.payment.orderId ? <SyncPayment id={r.id} /> : null}
                         <ConfirmButton
                           label="Delete"
                           icon={<Trash2 size={13} />}
@@ -120,26 +126,29 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
   );
 }
 
-function QuickVerify({ id }: { id: string }) {
+/** Ask Razorpay whether this order was paid (for a payment the checkout callback and webhook both missed). */
+function SyncPayment({ id, large = false }: { id: string; large?: boolean }) {
   const [pending, start] = useTransition();
-  const [error, setError] = useState("");
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <>
       <button
         type="button"
         disabled={pending}
-        title="Mark payment verified"
+        title="Check this order's payment status with Razorpay"
         onClick={() =>
           start(async () => {
-            const res = await updateRegistrationStatusAction(id, "verified");
-            setError(res.ok ? "" : res.message);
+            const res = await syncRegistrationPaymentAction(id);
+            setMessage({ ok: res.ok, text: res.message });
           })
         }
-        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+        className={`inline-flex items-center gap-1 rounded-md border border-border bg-card font-medium text-heading hover:bg-muted disabled:opacity-60 ${
+          large ? "h-9 rounded-lg px-3.5 text-sm" : "px-2 py-1 text-xs"
+        }`}
       >
-        <Check size={13} /> {pending ? "…" : "Verify"}
+        <RefreshCw size={large ? 15 : 13} className={pending ? "animate-spin" : ""} /> Check Razorpay
       </button>
-      {error ? <span className="text-xs text-rose-600">{error}</span> : null}
+      {message ? <span className={`text-xs ${message.ok ? "text-emerald-700" : "text-rose-600"}`}>{message.text}</span> : null}
     </>
   );
 }
@@ -274,24 +283,31 @@ function DetailModal({ reg, inBin, onClose }: { reg: Registration; inBin: boolea
           </Row>
         </Section>
 
-        <Section title="Payment">
-          <Row label="Transaction ID">
-            <CopyText text={reg.payment.transactionId} />
-          </Row>
-          <Row label="Payment date">{reg.payment.date}</Row>
-          <Row label="Reference">{reg.payment.reference || "—"}</Row>
+        <Section title="Payment (Razorpay)">
           <Row label="Amount">₹{reg.payment.amount}</Row>
+          <Row label="Status">{reg.payment.paymentId ? "Paid" : "Not paid yet"}</Row>
+          {reg.payment.paymentId ? (
+            <>
+              <Row label="Payment ID">
+                <CopyText text={reg.payment.paymentId} />
+              </Row>
+              <Row label="Method">{reg.payment.method ? reg.payment.method.toUpperCase() : "—"}</Row>
+              <Row label="Paid at">{reg.payment.paidAt ? <When iso={reg.payment.paidAt} /> : "—"}</Row>
+              <Row label="Confirmed via">{reg.payment.confirmedVia ?? "—"}</Row>
+            </>
+          ) : null}
+          <Row label="Order ID">{reg.payment.orderId ? <CopyText text={reg.payment.orderId} /> : "—"}</Row>
         </Section>
 
-        {(reg.verifiedBy || reg.rejectionReason || reg.batchName) && (
+        {(reg.reviewedBy || reg.rejectionReason || reg.batchName) && (
           <Section title="Review">
-            {reg.verifiedBy ? (
-              <Row label="Reviewed by">
-                {reg.verifiedBy}
-                {reg.verifiedAt ? (
+            {reg.reviewedBy ? (
+              <Row label="Last change by">
+                {reg.reviewedBy}
+                {reg.reviewedAt ? (
                   <span className="text-muted-foreground">
                     {" "}
-                    · <When iso={reg.verifiedAt} />
+                    · <When iso={reg.reviewedAt} />
                   </span>
                 ) : null}
               </Row>
@@ -400,29 +416,30 @@ function StatusActions({ reg }: { reg: Registration }) {
 
   return (
     <div>
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification</p>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Actions</p>
       <div className="flex flex-wrap items-center gap-2">
-        {can("verified") && reg.status !== "batch_allotted" ? (
-          <button type="button" disabled={pending} onClick={() => run("verified")} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}>
-            <Check size={15} /> {reg.status === "rejected" ? "Verify anyway" : "Verify payment"}
-          </button>
-        ) : null}
+        {reg.status === "unpaid" && reg.payment.orderId ? <SyncPayment id={reg.id} large /> : null}
         {can("rejected") && !rejecting ? (
           <button type="button" disabled={pending} onClick={() => setRejecting(true)} className={`${btn} border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100`}>
             <X size={15} /> Reject
           </button>
         ) : null}
-        {reg.status === "batch_allotted" && can("verified") ? (
-          <button type="button" disabled={pending} onClick={() => run("verified")} className={`${btn} border border-border bg-card text-heading hover:bg-muted`}>
-            Revert to verified
+        {reg.status === "batch_allotted" && can("paid") ? (
+          <button type="button" disabled={pending} onClick={() => run("paid")} className={`${btn} border border-border bg-card text-heading hover:bg-muted`}>
+            <RotateCcw size={14} /> Remove batch
           </button>
         ) : null}
-        {(reg.status === "verified" || reg.status === "rejected") && can("pending") ? (
-          <button type="button" disabled={pending} onClick={() => run("pending")} className={`${btn} border border-border bg-card text-heading hover:bg-muted`}>
-            <RotateCcw size={14} /> Back to pending
+        {reg.status === "rejected" ? (
+          <button type="button" disabled={pending} onClick={() => run(reg.payment.paymentId ? "paid" : "unpaid")} className={`${btn} border border-border bg-card text-heading hover:bg-muted`}>
+            <RotateCcw size={14} /> Undo reject
           </button>
         ) : null}
       </div>
+      {reg.status === "unpaid" ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Waiting for the student to pay. Paid registrations are confirmed automatically by Razorpay.
+        </p>
+      ) : null}
 
       {rejecting ? (
         <div className="mt-3 space-y-2">
@@ -431,7 +448,7 @@ function StatusActions({ reg }: { reg: Registration }) {
             onChange={(e) => setReason(e.target.value)}
             rows={2}
             maxLength={500}
-            placeholder="Reason (emailed to the student), e.g. transaction not found"
+            placeholder="Reason (emailed to the student), e.g. not eligible for this track"
             className="w-full rounded-lg border border-border bg-card p-2.5 text-sm text-heading outline-none focus:border-primary"
           />
           <div className="flex gap-2">
@@ -445,7 +462,7 @@ function StatusActions({ reg }: { reg: Registration }) {
         </div>
       ) : null}
 
-      {reg.status === "verified" || reg.status === "batch_allotted" ? (
+      {reg.status === "paid" || reg.status === "batch_allotted" ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <input
             value={batch}
