@@ -57,3 +57,54 @@ export async function createAdmin(
   ).lean();
   return toAdmin(doc);
 }
+
+export async function updateAdminPassword(
+  email: string,
+  passwordHash: string
+): Promise<AdminUser | null> {
+  await dbConnect();
+  // Bump session_version so resetting the password invalidates all existing
+  // sessions and any reset token issued against the previous credentials.
+  const doc = await AdminUserModel.findOneAndUpdate(
+    { email: email.toLowerCase() },
+    { $set: { password_hash: passwordHash }, $inc: { session_version: 1 } },
+    { new: true }
+  ).lean();
+  return doc ? toAdmin(doc) : null;
+}
+
+/**
+ * Resolve which admin account a password reset applies to when no email input
+ * is collected on the forgot-password screen:
+ * 1) Explicit `ADMIN_EMAIL` env var if configured.
+ * 2) Admin whose email matches `SEND_MAIL`.
+ * 3) The sole admin record if only one admin user exists.
+ */
+export async function resolveResetTargetAdmin(recipientEmail: string): Promise<AdminUser> {
+  await dbConnect();
+
+  const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (configuredAdminEmail) {
+    const admin = await getAdminByEmail(configuredAdminEmail);
+    if (!admin) {
+      throw new Error(`No admin account found for ADMIN_EMAIL (${configuredAdminEmail}).`);
+    }
+    return admin;
+  }
+
+  const matchingRecipient = await getAdminByEmail(recipientEmail);
+  if (matchingRecipient) {
+    return matchingRecipient;
+  }
+
+  const docs = await AdminUserModel.find({}).limit(2).lean();
+  if (docs.length === 0) {
+    throw new Error("No admin account exists in the database.");
+  }
+  if (docs.length > 1) {
+    throw new Error(
+      "Multiple admin accounts exist. Set ADMIN_EMAIL in .env / .env.local to specify which account to reset."
+    );
+  }
+  return toAdmin(docs[0]);
+}
