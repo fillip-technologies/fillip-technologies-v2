@@ -4,6 +4,11 @@ import { jwtVerify } from "jose";
 
 const COOKIE_NAME = "admin_session";
 const LOGIN_PATH = "/admin/login";
+const PUBLIC_ADMIN_PATHS = new Set([
+  LOGIN_PATH,
+  "/admin/forgot-password",
+  "/admin/reset-password",
+]);
 
 function getKey(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
@@ -12,8 +17,9 @@ function getKey(): Uint8Array {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  // The login page must be reachable without a session.
-  if (request.nextUrl.pathname === LOGIN_PATH) {
+  // Login and password-reset routes must be reachable without an active session.
+  const pathname = request.nextUrl.pathname.replace(/\/+$/, "") || "/";
+  if (PUBLIC_ADMIN_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 

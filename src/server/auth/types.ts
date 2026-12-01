@@ -4,3 +4,21 @@
 export type LoginState = { error: string };
 
 export const initialLoginState: LoginState = { error: "" };
+
+export type VerifyOtpState = {
+  error: string;
+};
+
+export const initialVerifyOtpState: VerifyOtpState = {
+  error: "",
+};
+
+export type ResetPasswordState = {
+  error: string;
+  expired?: boolean;
+};
+
+export const initialResetPasswordState: ResetPasswordState = {
+  error: "",
+  expired: false,
+};

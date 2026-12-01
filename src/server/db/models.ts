@@ -15,6 +15,9 @@ export { LeadModel } from "./models/lead";
 export type { AdminUserDoc } from "./models/admin-user";
 export { AdminUserModel } from "./models/admin-user";
 
+export type { AdminPasswordResetDoc } from "./models/admin-password-reset";
+export { AdminPasswordResetModel } from "./models/admin-password-reset";
+
 export type { SiteContentDoc } from "./models/site-content";
 export { SiteContentModel } from "./models/site-content";
 
