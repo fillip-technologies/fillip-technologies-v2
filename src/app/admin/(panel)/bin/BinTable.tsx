@@ -63,9 +63,11 @@ export default function BinTable({ leads }: { leads: Lead[] }) {
               </Td>
               <Td>
                 <p className="font-medium text-heading">{lead.name}</p>
-                <a href={`mailto:${lead.email}`} className="block text-primary hover:underline">
-                  {lead.email}
-                </a>
+                {lead.email ? (
+                  <a href={`mailto:${lead.email}`} className="block text-primary hover:underline">
+                    {lead.email}
+                  </a>
+                ) : null}
                 {lead.phone ? (
                   <span className="block whitespace-nowrap text-muted-foreground">{lead.phone}</span>
                 ) : null}

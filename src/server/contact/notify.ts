@@ -68,16 +68,30 @@ function locationHtml(loc: NonNullable<Lead["location"]>): string {
   return `${label} <span style="color:#64748b">(${src})</span>${maps}`;
 }
 
+/** Ad landing page leads: which ad and page they came from. */
+function trackingRows(t: NonNullable<Lead["tracking"]>): string[] {
+  return [
+    row("Platform", esc(t.platform)),
+    row("Ad page", esc(`${t.page} (Design ${t.design.toUpperCase()})`)),
+    t.utm_campaign ? row("Campaign", esc(t.utm_campaign)) : "",
+    t.utm_term ? row("Keyword", esc(t.utm_term)) : "",
+    t.utm_content ? row("Ad", esc(t.utm_content)) : "",
+  ];
+}
+
 function buildHtml(lead: Lead, label: string): string {
   const rows = [
     row("Name", esc(lead.name)),
-    row("Email", `<a href="mailto:${esc(lead.email)}" style="color:#0242a2">${esc(lead.email)}</a>`),
+    lead.email
+      ? row("Email", `<a href="mailto:${esc(lead.email)}" style="color:#0242a2">${esc(lead.email)}</a>`)
+      : "",
     lead.phone ? row("Phone", esc(lead.phone)) : "",
     lead.company ? row("Company", esc(lead.company)) : "",
     lead.packageCategory ? row("Package", esc(lead.packageCategory)) : "",
     lead.budget ? row("Budget", esc(lead.budget)) : "",
     lead.location ? row("Location", locationHtml(lead.location)) : "",
     row("Source", esc(lead.source ?? "—")),
+    ...(lead.tracking ? trackingRows(lead.tracking) : []),
     row("Received", new Date(lead.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })),
   ].join("");
 
@@ -125,7 +139,7 @@ export async function sendLeadNotification(
   await transporter.sendMail({
     from,
     to,
-    replyTo: lead.email,
+    replyTo: lead.email || undefined,
     subject: `New ${label}: ${lead.name}`,
     html: buildHtml(lead, label),
     attachments: attachments.length ? attachments : undefined,

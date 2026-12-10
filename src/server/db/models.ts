@@ -41,3 +41,6 @@ export { LocationPageModel } from "./models/location-page";
 
 export type { CaseStudyDoc } from "./models/case-study";
 export { CaseStudyModel } from "./models/case-study";
+
+export type { AdPageDoc } from "./models/ad-page";
+export { AdPageModel } from "./models/ad-page";

@@ -11,6 +11,29 @@ export type LeadResume = {
   type: string;
 };
 
+/**
+ * Where an ad landing page lead came from. Set only on leads from /lp pages.
+ * `platform` is derived server-side from the click ids and utm_source.
+ */
+export type LeadTracking = {
+  platform: string;
+  page: string;
+  service: string;
+  variant: string;
+  design: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_term?: string;
+  utm_content?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  landing_url?: string;
+  referrer?: string;
+};
+
 export type Lead = {
   id: string;
   name: string;
@@ -23,6 +46,7 @@ export type Lead = {
   location: LeadLocation | null;
   packageCategory: string | null;
   resume: LeadResume | null;
+  tracking: LeadTracking | null;
   status: string;
   created_at: string;
   deletedAt: string | null;
@@ -33,6 +57,7 @@ export type LeadExtras = {
   location?: LeadLocation | null;
   packageCategory?: string | null;
   resume?: LeadResume | null;
+  tracking?: LeadTracking | null;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,7 +65,7 @@ function toLead(doc: any): Lead {
   return {
     id: String(doc._id),
     name: doc.name,
-    email: doc.email,
+    email: doc.email ?? "",
     phone: doc.phone ?? null,
     company: doc.company ?? null,
     budget: doc.budget ?? null,
@@ -49,6 +74,7 @@ function toLead(doc: any): Lead {
     location: (doc.location as LeadLocation) ?? null,
     packageCategory: doc.package_category ?? null,
     resume: (doc.resume as LeadResume) ?? null,
+    tracking: (doc.tracking as LeadTracking) ?? null,
     status: doc.status,
     created_at: new Date(doc.created_at).toISOString(),
     deletedAt: doc.deleted_at ? new Date(doc.deleted_at).toISOString() : null,
@@ -56,11 +82,13 @@ function toLead(doc: any): Lead {
 }
 
 /** Insert a new lead and return the created row. */
-export async function insertLead(input: ContactInput & LeadExtras): Promise<Lead> {
+export async function insertLead(
+  input: Omit<ContactInput, "email"> & { email?: string } & LeadExtras
+): Promise<Lead> {
   await dbConnect();
   const doc = await LeadModel.create({
     name: input.name,
-    email: input.email,
+    email: input.email ?? "",
     phone: input.phone || null,
     company: input.company || null,
     budget: input.budget || null,
@@ -69,6 +97,7 @@ export async function insertLead(input: ContactInput & LeadExtras): Promise<Lead
     location: input.location ?? null,
     package_category: input.packageCategory || null,
     resume: input.resume ?? null,
+    tracking: input.tracking ?? null,
   });
   return toLead(doc.toObject());
 }

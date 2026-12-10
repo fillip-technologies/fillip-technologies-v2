@@ -1,0 +1,40 @@
+import {
+  BadgeCheck,
+  BarChart3,
+  Clock,
+  Headphones,
+  LayoutTemplate,
+  Megaphone,
+  MessageCircle,
+  Palette,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import type { AdIconKey } from "@/data/ad-landing/types";
+
+/** Content files name icons by key; this maps the keys to components. */
+export const AD_ICONS: Record<AdIconKey, LucideIcon> = {
+  layout: LayoutTemplate,
+  smartphone: Smartphone,
+  search: Search,
+  zap: Zap,
+  message: MessageCircle,
+  shield: ShieldCheck,
+  trendingUp: TrendingUp,
+  megaphone: Megaphone,
+  palette: Palette,
+  target: Target,
+  barChart: BarChart3,
+  users: Users,
+  clock: Clock,
+  headphones: Headphones,
+  sparkles: Sparkles,
+  badgeCheck: BadgeCheck,
+};

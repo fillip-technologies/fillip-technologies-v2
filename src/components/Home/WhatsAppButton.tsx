@@ -7,14 +7,15 @@ const WHATSAPP_NUMBER = "917257930444";
 
 /**
  * Floating WhatsApp chat button. Rendered once in the root layout so it shows on
- * every public page; hidden in the admin panel.
+ * every public page; hidden in the admin panel and on ad landing pages.
  *
  * z-[940]: above page content and the navbar (z-900), below the mobile menu
  * drawer (z-950/960) and the site popup (z-10000), so it never covers them.
  */
 export default function WhatsAppButton() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/admin")) return null;
+  // Ad landing pages have their own WhatsApp / call bar.
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/lp")) return null;
 
   return (
     <a

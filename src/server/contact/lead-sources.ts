@@ -13,7 +13,19 @@ export const SOURCE_LABELS: Record<string, string> = {
   "Careers Application": "Job Application",
 };
 
+/**
+ * Prefix of the `source` on leads from the paid-ads landing pages (/lp/...),
+ * e.g. "Ad Page: website-designing / a". One prefix, so every ad page, including
+ * campaign pages added later, lands in the same category.
+ */
+export const AD_PAGE_SOURCE_PREFIX = "Ad Page: ";
+
+export function isAdPageSource(source: string | null | undefined): boolean {
+  return Boolean(source?.startsWith(AD_PAGE_SOURCE_PREFIX));
+}
+
 export function labelForSource(source: string | null | undefined): string {
+  if (isAdPageSource(source)) return "Ad Page Enquiry";
   return (source && SOURCE_LABELS[source]) || "Contact Lead";
 }
 
@@ -21,9 +33,16 @@ export function labelForSource(source: string | null | undefined): string {
  * Broad categories used to group/filter leads in the admin dashboard. Several
  * raw sources collapse into one category (e.g. both quote flows → "Quotes").
  */
-export type LeadCategory = "Quotes" | "Consultations" | "Contact" | "Careers" | "Other";
+export type LeadCategory =
+  | "Quotes"
+  | "Consultations"
+  | "Contact"
+  | "Careers"
+  | "Ad Pages"
+  | "Other";
 
 export function categoryForSource(source: string | null | undefined): LeadCategory {
+  if (isAdPageSource(source)) return "Ad Pages";
   switch (source) {
     case "get-a-quote-requirement":
     case "get-a-quote-calculator":
@@ -45,6 +64,7 @@ export const LEAD_CATEGORIES: LeadCategory[] = [
   "Consultations",
   "Contact",
   "Careers",
+  "Ad Pages",
   "Other",
 ];
 

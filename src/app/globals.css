@@ -536,3 +536,46 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+/* Ad landing pages (/lp/...): each page sets these four variables on its root
+   element from its service theme (src/data/ad-landing). Registering them here
+   gives utilities like bg-lp-primary and text-lp-accent/80. Outside /lp the
+   variables are unset, so the utilities do nothing. */
+@theme inline {
+  --color-lp-primary: var(--lp-primary);
+  --color-lp-primary-dark: var(--lp-primary-dark);
+  --color-lp-accent: var(--lp-accent);
+  --color-lp-tint: var(--lp-tint);
+}
+
+/* Ad landing pages: gradient highlight on headline words, like the home
+   page's highlight-text but in the page's theme colours. */
+@utility lp-highlight {
+  background-image: linear-gradient(
+    to right,
+    var(--lp-primary),
+    color-mix(in oklab, var(--lp-primary) 62%, var(--lp-accent)),
+    var(--lp-primary-dark)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Same, for headlines on dark backgrounds. */
+@utility lp-highlight-dark {
+  background-image: linear-gradient(
+    to right,
+    var(--lp-accent),
+    color-mix(in oklab, var(--lp-accent) 55%, white),
+    var(--lp-accent)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Mail, MapPin, Satellite, Globe, ExternalLink, Trash2, Package as PackageIcon, Copy, Check, Forward } from "lucide-react";
+import { Mail, MapPin, Satellite, Globe, ExternalLink, Trash2, Package as PackageIcon, Copy, Check, Forward, Phone, Megaphone } from "lucide-react";
 import type { Lead } from "@/server/contact/queries";
 import { categoryForSource, labelForSource, LEAD_STATUSES } from "@/server/contact/lead-sources";
 import { trashLeadAction, updateLeadStatusAction } from "@/server/contact/lead-actions";
@@ -60,7 +60,7 @@ function formatReceived(iso: string): string {
 function forwardBody(lead: Lead): string {
   const lines: (string | null)[] = [
     "---------- Forwarded message ----------",
-    `From: ${lead.name} <${lead.email}>`,
+    lead.email ? `From: ${lead.name} <${lead.email}>` : `From: ${lead.name}`,
     lead.phone ? `Phone: ${lead.phone}` : null,
     lead.company ? `Company: ${lead.company}` : null,
     `Received: ${formatReceived(lead.created_at)}`,
@@ -213,13 +213,15 @@ export default function LeadsTable({ leads }: { leads: Lead[] }) {
                   </Td>
                   <Td>
                     <p className="font-medium text-heading">{lead.name}</p>
-                    <a
-                      href={`mailto:${lead.email}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="block text-primary hover:underline"
-                    >
-                      {lead.email}
-                    </a>
+                    {lead.email ? (
+                      <a
+                        href={`mailto:${lead.email}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="block text-primary hover:underline"
+                      >
+                        {lead.email}
+                      </a>
+                    ) : null}
                     {lead.phone ? (
                       <a
                         href={`tel:${lead.phone}`}
@@ -236,6 +238,16 @@ export default function LeadsTable({ leads }: { leads: Lead[] }) {
                       <span className="inline-flex items-center gap-1 text-heading">
                         <PackageIcon size={13} className="shrink-0 text-muted-foreground" />
                         {lead.packageCategory}
+                      </span>
+                    ) : lead.tracking ? (
+                      <span className="inline-flex flex-col text-heading">
+                        <span className="inline-flex items-center gap-1">
+                          <Megaphone size={13} className="shrink-0 text-muted-foreground" />
+                          {lead.tracking.service}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {lead.tracking.platform} · Design {lead.tracking.design.toUpperCase()}
+                        </span>
                       </span>
                     ) : (
                       "—"
@@ -385,11 +397,13 @@ function LeadDetailModal({
         </div>
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-b border-border px-5 py-4 text-sm">
-          <Row label="Email">
-            <a href={`mailto:${lead.email}`} className="text-primary hover:underline">
-              {lead.email}
-            </a>
-          </Row>
+          {lead.email ? (
+            <Row label="Email">
+              <a href={`mailto:${lead.email}`} className="text-primary hover:underline">
+                {lead.email}
+              </a>
+            </Row>
+          ) : null}
           {lead.phone && (
             <Row label="Phone">
               <a href={`tel:${lead.phone}`} className="text-primary hover:underline">
@@ -403,6 +417,8 @@ function LeadDetailModal({
           <Row label="Category">{leadCategoryTags(lead).join(", ")}</Row>
           <Row label="Status"><StatusSelect lead={lead} /></Row>
         </dl>
+
+        {lead.tracking && <AdTrackingBlock tracking={lead.tracking} />}
 
         {loc && (
           <div className="border-b border-border px-5 py-4">
@@ -446,13 +462,23 @@ function LeadDetailModal({
 
         <div className="flex items-center justify-between border-t border-border px-5 py-3">
           <TrashButton leadId={lead.id} onDone={onDeleted} />
-          <Link
-            href={`/admin/mail?to=${encodeURIComponent(lead.email)}`}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
-          >
-            <Mail size={15} aria-hidden="true" />
-            Compose email
-          </Link>
+          {lead.email ? (
+            <Link
+              href={`/admin/mail?to=${encodeURIComponent(lead.email)}`}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+            >
+              <Mail size={15} aria-hidden="true" />
+              Compose email
+            </Link>
+          ) : lead.phone ? (
+            <a
+              href={`tel:${lead.phone}`}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+            >
+              <Phone size={15} aria-hidden="true" />
+              Call
+            </a>
+          ) : null}
         </div>
       </div>
     </div>
@@ -510,6 +536,45 @@ function StatusSelect({ lead }: { lead: Lead }) {
         </option>
       ))}
     </select>
+  );
+}
+
+/** Ad landing page leads: platform, page and UTM values. */
+function AdTrackingBlock({ tracking: t }: { tracking: NonNullable<Lead["tracking"]> }) {
+  const clickId = t.gclid
+    ? `gclid: ${t.gclid}`
+    : t.gbraid
+      ? `gbraid: ${t.gbraid}`
+      : t.wbraid
+        ? `wbraid: ${t.wbraid}`
+        : t.fbclid
+          ? `fbclid: ${t.fbclid}`
+          : null;
+
+  return (
+    <div className="border-b border-border px-5 py-4">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <Megaphone size={13} /> Ad source
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <Row label="Platform">{t.platform}</Row>
+        <Row label="Page">
+          {t.service} · Design {t.design.toUpperCase()}
+          <span className="block text-xs text-muted-foreground">{t.page}</span>
+        </Row>
+        {t.utm_campaign && <Row label="Campaign">{t.utm_campaign}</Row>}
+        {t.utm_term && <Row label="Keyword">{t.utm_term}</Row>}
+        {t.utm_content && <Row label="Ad">{t.utm_content}</Row>}
+        {(t.utm_source || t.utm_medium) && (
+          <Row label="UTM">{[t.utm_source, t.utm_medium].filter(Boolean).join(" / ")}</Row>
+        )}
+        {clickId && (
+          <Row label="Click ID">
+            <span className="break-all text-xs text-muted-foreground">{clickId}</span>
+          </Row>
+        )}
+      </dl>
+    </div>
   );
 }
 
