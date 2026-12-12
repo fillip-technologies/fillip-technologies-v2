@@ -8,6 +8,11 @@ const leadSchema = new Schema(
     // Every other form still requires an email (see contactSchema).
     email: { type: String, default: "" },
     phone: { type: String, default: null },
+    // Ad landing page leads: the WhatsApp number (same as phone when the visitor
+    // ticks "same number") and the city / area they typed. The auto-detected
+    // location stays in `location`.
+    whatsapp: { type: String, default: null },
+    city: { type: String, default: null },
     company: { type: String, default: null },
     budget: { type: String, default: null },
     message: { type: String, required: true },

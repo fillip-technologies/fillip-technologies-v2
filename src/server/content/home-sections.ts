@@ -44,6 +44,8 @@ export type ItemField = {
   label: string;
   type: "text" | "textarea" | "image";
   help?: string;
+  /** Visible rows for a textarea (default 2). */
+  rows?: number;
 };
 
 export type ListDef = {

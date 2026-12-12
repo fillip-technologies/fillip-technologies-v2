@@ -99,19 +99,19 @@ export const websiteDesigning: AdServiceContent = {
       },
     ],
   },
-  // PLACEHOLDER portfolio: no screenshots yet, so styled mockups are drawn.
-  // Add `image: "/images/..."` (or a Cloudinary URL) to each item once
-  // real project screenshots are ready.
+  // Dummy sample websites (no real client, no brand names), one per industry.
+  // Images live in public/images/ad-landing/work. Replace them with real work
+  // from the admin editor ("Our work" → My own samples) if wanted.
   portfolio: {
     title: "Websites We Build",
     subtitle: "From clinics to colleges, we design websites for businesses across 20+ industries.",
     items: [
-      { title: "Hospital & Clinic Website", tag: "Healthcare" },
-      { title: "School & College Portal", tag: "Education" },
-      { title: "Real Estate Listings", tag: "Real Estate" },
-      { title: "Online Store", tag: "E-commerce" },
-      { title: "Hotel & Restaurant", tag: "Hospitality" },
-      { title: "Corporate Website", tag: "Business" },
+      { title: "Hospital & Clinic Website", tag: "Healthcare", image: "/images/ad-landing/work/clinic-website.webp" },
+      { title: "School & College Website", tag: "Education", image: "/images/ad-landing/work/school-website.webp" },
+      { title: "Real Estate Website", tag: "Real Estate", image: "/images/ad-landing/work/real-estate-website.webp" },
+      { title: "Online Store", tag: "E-commerce", image: "/images/ad-landing/work/online-store.webp" },
+      { title: "Ticket Booking Portal", tag: "Events", image: "/images/ad-landing/work/booking-portal.webp" },
+      { title: "Corporate Website", tag: "Business", image: "/images/ad-landing/work/corporate-website.webp" },
     ],
   },
   packages: {

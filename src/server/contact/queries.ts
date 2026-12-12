@@ -39,6 +39,10 @@ export type Lead = {
   name: string;
   email: string;
   phone: string | null;
+  /** Ad landing page leads: WhatsApp number, if given. */
+  whatsapp: string | null;
+  /** Ad landing page leads: the city / area the visitor typed. */
+  city: string | null;
   company: string | null;
   budget: string | null;
   message: string;
@@ -58,6 +62,8 @@ export type LeadExtras = {
   packageCategory?: string | null;
   resume?: LeadResume | null;
   tracking?: LeadTracking | null;
+  whatsapp?: string | null;
+  city?: string | null;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,6 +73,8 @@ function toLead(doc: any): Lead {
     name: doc.name,
     email: doc.email ?? "",
     phone: doc.phone ?? null,
+    whatsapp: doc.whatsapp ?? null,
+    city: doc.city ?? null,
     company: doc.company ?? null,
     budget: doc.budget ?? null,
     message: doc.message,
@@ -90,6 +98,8 @@ export async function insertLead(
     name: input.name,
     email: input.email ?? "",
     phone: input.phone || null,
+    whatsapp: input.whatsapp || null,
+    city: input.city || null,
     company: input.company || null,
     budget: input.budget || null,
     message: input.message,

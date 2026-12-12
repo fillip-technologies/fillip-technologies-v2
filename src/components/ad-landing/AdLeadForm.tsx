@@ -8,7 +8,7 @@ import type { AdServiceContent } from "@/data/ad-landing/types";
 import { useAdPreview } from "./preview";
 
 type Props = {
-  /** "full" asks for email and a message too; "short" is name + phone + need. */
+  /** "full" adds an "Anything else?" message box; "short" leaves it out. */
   variant: "full" | "short";
   service: string;
   pageVariant: string;
@@ -42,11 +42,27 @@ function readAttribution(): Record<string, string> {
 }
 
 const PHONE_RE = /^\+?\d{10,15}$/;
+const isPhone = (value: string) => PHONE_RE.test(value.replace(/[\s()-]/g, ""));
+
+const EMPTY = {
+  name: "",
+  phone: "",
+  whatsapp: "",
+  email: "",
+  company: "",
+  city: "",
+  need: "",
+  message: "",
+  website: "",
+};
 
 export default function AdLeadForm({ variant, service, pageVariant, form }: Props) {
   const router = useRouter();
   const preview = useAdPreview();
-  const [values, setValues] = useState({ name: "", phone: "", email: "", need: "", message: "", website: "" });
+  const [values, setValues] = useState(EMPTY);
+  // Most visitors use WhatsApp on the number they call from, so the WhatsApp
+  // field copies the phone number until they untick this.
+  const [sameWhatsapp, setSameWhatsapp] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -58,8 +74,9 @@ export default function AdLeadForm({ variant, service, pageVariant, form }: Prop
   const validate = () => {
     const next: Record<string, string> = {};
     if (values.name.trim().length < 2) next.name = "Please enter your name";
-    if (!PHONE_RE.test(values.phone.replace(/[\s()-]/g, ""))) {
-      next.phone = "Please enter a valid phone number";
+    if (!isPhone(values.phone)) next.phone = "Please enter a valid phone number";
+    if (!sameWhatsapp && values.whatsapp.trim() && !isPhone(values.whatsapp)) {
+      next.whatsapp = "Please enter a valid WhatsApp number";
     }
     if (values.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
       next.email = "Please enter a valid email";
@@ -84,6 +101,7 @@ export default function AdLeadForm({ variant, service, pageVariant, form }: Prop
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
+          whatsapp: sameWhatsapp ? values.phone : values.whatsapp,
           page: { service, variant: pageVariant },
           attribution: readAttribution(),
         }),
@@ -111,73 +129,143 @@ export default function AdLeadForm({ variant, service, pageVariant, form }: Prop
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      <Field label="Your name" error={errors.name}>
-        <input
-          type="text"
-          name="name"
-          autoComplete="name"
-          value={values.name}
-          onChange={(e) => set("name")(e.target.value)}
-          placeholder="Full name"
-          className={inputClass(errors.name)}
-        />
-      </Field>
+      {/* Two columns once the form's own box is wide enough (a container query,
+          so it also works in the narrow hero card). */}
+      <div className="@container">
+        <div className="grid gap-4 @sm:grid-cols-2">
+          <Field label="Your name" required error={errors.name}>
+            <input
+              type="text"
+              name="name"
+              autoComplete="name"
+              maxLength={120}
+              value={values.name}
+              onChange={(e) => set("name")(e.target.value)}
+              placeholder="Full name"
+              className={inputClass(errors.name)}
+            />
+          </Field>
 
-      <Field label="Phone / WhatsApp number" error={errors.phone}>
-        <input
-          type="tel"
-          name="phone"
-          inputMode="tel"
-          autoComplete="tel"
-          value={values.phone}
-          onChange={(e) => set("phone")(e.target.value)}
-          placeholder="10-digit mobile number"
-          className={inputClass(errors.phone)}
-        />
-      </Field>
+          <Field label="Phone number" required error={errors.phone}>
+            <input
+              type="tel"
+              name="phone"
+              inputMode="tel"
+              autoComplete="tel"
+              maxLength={20}
+              value={values.phone}
+              onChange={(e) => set("phone")(e.target.value)}
+              placeholder="10-digit mobile number"
+              className={inputClass(errors.phone)}
+            />
+          </Field>
 
-      {full && (
-        <Field label="Email (optional)" error={errors.email}>
-          <input
-            type="email"
-            name="email"
-            autoComplete="email"
-            value={values.email}
-            onChange={(e) => set("email")(e.target.value)}
-            placeholder="you@company.com"
-            className={inputClass(errors.email)}
-          />
-        </Field>
-      )}
+          <div>
+            <Field label="WhatsApp number" error={errors.whatsapp}>
+              <input
+                type="tel"
+                name="whatsapp"
+                inputMode="tel"
+                maxLength={20}
+                value={sameWhatsapp ? values.phone : values.whatsapp}
+                onChange={(e) => set("whatsapp")(e.target.value)}
+                disabled={sameWhatsapp}
+                placeholder={sameWhatsapp ? "Same as phone" : "WhatsApp number"}
+                className={`${inputClass(errors.whatsapp)} disabled:cursor-not-allowed disabled:text-slate-500`}
+              />
+            </Field>
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={sameWhatsapp}
+                onChange={(e) => {
+                  setSameWhatsapp(e.target.checked);
+                  setErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.whatsapp;
+                    return next;
+                  });
+                }}
+                className="size-4 cursor-pointer accent-lp-primary"
+              />
+              Same as phone number
+            </label>
+          </div>
 
-      <Field label={form.needLabel}>
-        <select
-          name="need"
-          value={values.need}
-          onChange={(e) => set("need")(e.target.value)}
-          className={`${inputClass()} ${values.need ? "" : "text-slate-400"}`}
-        >
-          <option value="">Select an option</option>
-          {form.needOptions.map((option) => (
-            <option key={option} value={option} className="text-slate-900">
-              {option}
-            </option>
-          ))}
-        </select>
-      </Field>
+          <Field label="Email" error={errors.email}>
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              maxLength={200}
+              value={values.email}
+              onChange={(e) => set("email")(e.target.value)}
+              placeholder="you@company.com"
+              className={inputClass(errors.email)}
+            />
+          </Field>
 
-      {full && (
-        <Field label="Anything else? (optional)">
-          <textarea
-            name="message"
-            rows={3}
-            value={values.message}
-            onChange={(e) => set("message")(e.target.value)}
-            placeholder="Your business, goals, timeline…"
-            className={`${inputClass()} h-auto resize-none py-3`}
-          />
-        </Field>
-      )}
+          <Field label="Company name">
+            <input
+              type="text"
+              name="company"
+              autoComplete="organization"
+              maxLength={120}
+              value={values.company}
+              onChange={(e) => set("company")(e.target.value)}
+              placeholder="Your business name"
+              className={inputClass()}
+            />
+          </Field>
+
+          <Field label="Location">
+            <input
+              type="text"
+              name="city"
+              autoComplete="address-level2"
+              maxLength={120}
+              value={values.city}
+              onChange={(e) => set("city")(e.target.value)}
+              placeholder="City, e.g. Patna"
+              className={inputClass()}
+            />
+          </Field>
+
+          <div className="@sm:col-span-2">
+            <Field label={form.needLabel}>
+              <select
+                name="need"
+                value={values.need}
+                onChange={(e) => set("need")(e.target.value)}
+                className={`${inputClass()} ${values.need ? "" : "text-slate-400"}`}
+              >
+                <option value="">Select an option</option>
+                {form.needOptions.map((option) => (
+                  <option key={option} value={option} className="text-slate-900">
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {full && (
+            <div className="@sm:col-span-2">
+              <Field label="Anything else?">
+                <textarea
+                  name="message"
+                  rows={3}
+                  maxLength={2000}
+                  value={values.message}
+                  onChange={(e) => set("message")(e.target.value)}
+                  placeholder="Your business, goals, timeline…"
+                  className={`${inputClass()} h-auto resize-none py-3`}
+                />
+              </Field>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Honeypot: off-screen for people, filled in by form-spamming bots. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -225,16 +313,26 @@ function inputClass(error?: string) {
 
 function Field({
   label,
+  required,
   error,
   children,
 }: {
   label: string;
+  /** Marks the field with a red asterisk. Every other field is optional. */
+  required?: boolean;
   error?: string;
   children: React.ReactNode;
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</span>
+      <span className="mb-1.5 block text-sm font-semibold text-slate-700">
+        {label}
+        {required && (
+          <span className="text-red-500" aria-hidden="true">
+            {" "}*
+          </span>
+        )}
+      </span>
       {children}
       {error && <span className="mt-1.5 block text-sm text-red-500">{error}</span>}
     </label>

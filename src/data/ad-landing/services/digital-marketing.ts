@@ -99,18 +99,19 @@ export const digitalMarketing: AdServiceContent = {
       },
     ],
   },
-  // PLACEHOLDER portfolio: styled mockups until real creatives and campaign
-  // screenshots are added (set `image` on each item).
+  // Visuals of how campaigns are run (from the site's own marketing images),
+  // not client results: swap in real campaign creatives from the admin editor
+  // once they're available. Images live in public/images/ad-landing/work.
   portfolio: {
-    title: "Work That Gets Noticed",
-    subtitle: "Creatives and campaigns we make for brands across industries.",
+    title: "How We Grow Your Brand",
+    subtitle: "Research, creatives, ad campaigns and clear reports, all handled by one team.",
     items: [
-      { title: "Festive Social Campaign", tag: "Social Media" },
-      { title: "Lead Generation Ads", tag: "Meta Ads" },
-      { title: "Local Search Campaign", tag: "Google Ads" },
-      { title: "Brand Reels Series", tag: "Video" },
-      { title: "Google Business Profile", tag: "Local SEO" },
-      { title: "Launch Campaign", tag: "Creative" },
+      { title: "Meta & Google Ad Campaigns", tag: "Paid Ads", image: "/images/ad-landing/work/ad-campaign-launch.webp" },
+      { title: "Audience Research", tag: "Strategy", image: "/images/ad-landing/work/audience-research.webp" },
+      { title: "Social Media Creatives", tag: "Creative", image: "/images/ad-landing/work/social-media-creative.webp" },
+      { title: "Social Media Management", tag: "Social Media", image: "/images/ad-landing/work/social-media-management.webp" },
+      { title: "Google Business Profile", tag: "Local SEO", image: "/images/ad-landing/work/google-business-profile.webp" },
+      { title: "Growth Reports", tag: "Reporting", image: "/images/ad-landing/work/growth-dashboard.webp" },
     ],
   },
   packages: {
@@ -240,6 +241,6 @@ export const digitalMarketing: AdServiceContent = {
   },
   sections: {
     a: ["logos", "benefits", "packages", "process", "portfolio", "whyUs", "testimonials", "faq", "finalCta"],
-    b: ["logos", "stats", "benefits", "packages", "testimonials", "faq", "finalCta"],
+    b: ["logos", "stats", "benefits", "portfolio", "packages", "testimonials", "faq", "finalCta"],
   },
 };

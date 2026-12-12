@@ -21,6 +21,13 @@ function leadCategoryTags(lead: Lead): string[] {
   return [categoryForSource(lead.source)];
 }
 
+/** A wa.me chat link. Ad page visitors usually type a 10-digit Indian number
+ * without the country code, which wa.me needs, so 91 is added to those. */
+function whatsappUrl(number: string): string {
+  const digits = number.replace(/\D/g, "");
+  return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`;
+}
+
 /** A Google Maps link for a lead's location (coords preferred, else the label). */
 function mapsUrl(loc: Lead["location"]): string | null {
   if (!loc) return null;
@@ -62,7 +69,9 @@ function forwardBody(lead: Lead): string {
     "---------- Forwarded message ----------",
     lead.email ? `From: ${lead.name} <${lead.email}>` : `From: ${lead.name}`,
     lead.phone ? `Phone: ${lead.phone}` : null,
+    lead.whatsapp ? `WhatsApp: ${lead.whatsapp}` : null,
     lead.company ? `Company: ${lead.company}` : null,
+    lead.city ? `Location: ${lead.city}` : null,
     `Received: ${formatReceived(lead.created_at)}`,
     `Source: ${labelForSource(lead.source)}`,
     lead.budget ? `Budget: ${lead.budget}` : null,
@@ -231,6 +240,9 @@ export default function LeadsTable({ leads }: { leads: Lead[] }) {
                         {lead.phone}
                       </a>
                     ) : null}
+                    {lead.whatsapp && lead.whatsapp !== lead.phone ? (
+                      <p className="whitespace-nowrap text-xs text-muted-foreground">WhatsApp: {lead.whatsapp}</p>
+                    ) : null}
                     {lead.company ? <p className="text-xs text-muted-foreground">{lead.company}</p> : null}
                   </Td>
                   <Td className="max-w-[12rem]">
@@ -255,6 +267,17 @@ export default function LeadsTable({ leads }: { leads: Lead[] }) {
                   </Td>
                   <Td className="whitespace-nowrap">{lead.budget ?? "—"}</Td>
                   <Td className="max-w-[13rem]">
+                    {lead.city ? (
+                      <p className="mb-1 inline-flex items-start gap-1 text-heading">
+                        <MapPin size={13} className="mt-0.5 shrink-0 text-muted-foreground" />
+                        <span>
+                          {lead.city}
+                          <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                            given
+                          </span>
+                        </span>
+                      </p>
+                    ) : null}
                     <LocationCell location={lead.location} />
                   </Td>
                   <Td className="max-w-xs">
@@ -411,7 +434,20 @@ function LeadDetailModal({
               </a>
             </Row>
           )}
+          {lead.whatsapp && (
+            <Row label="WhatsApp">
+              <a
+                href={whatsappUrl(lead.whatsapp)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                {lead.whatsapp}
+              </a>
+            </Row>
+          )}
           {lead.company && <Row label="Company">{lead.company}</Row>}
+          {lead.city && <Row label="Location">{lead.city}</Row>}
           {lead.packageCategory && <Row label="Package">{lead.packageCategory}</Row>}
           {lead.budget && <Row label="Budget">{lead.budget}</Row>}
           <Row label="Category">{leadCategoryTags(lead).join(", ")}</Row>

@@ -96,17 +96,18 @@ export const allServices: AdServiceContent = {
       },
     ],
   },
-  // PLACEHOLDER portfolio: styled mockups until real screenshots are added.
+  // Dummy sample websites (no real client, no brand names) plus the site's own
+  // marketing visuals. Images live in public/images/ad-landing/work.
   portfolio: {
     title: "What We Build",
     subtitle: "A few of the things we design and develop for businesses across 20+ industries.",
     items: [
-      { title: "Business Website", tag: "Web" },
-      { title: "Online Store", tag: "E-commerce" },
-      { title: "Customer App", tag: "Mobile App", mockup: "app" },
-      { title: "CRM Dashboard", tag: "Software" },
-      { title: "WhatsApp AI Assistant", tag: "AI", mockup: "chat" },
-      { title: "Booking App", tag: "Mobile App", mockup: "app" },
+      { title: "Business Website", tag: "Website", image: "/images/ad-landing/work/corporate-website.webp" },
+      { title: "Online Store", tag: "E-commerce", image: "/images/ad-landing/work/online-store.webp" },
+      { title: "Hospital & Clinic Website", tag: "Healthcare", image: "/images/ad-landing/work/clinic-website.webp" },
+      { title: "Ticket Booking Portal", tag: "Web App", image: "/images/ad-landing/work/booking-portal.webp" },
+      { title: "Meta & Google Ad Campaigns", tag: "Digital Marketing", image: "/images/ad-landing/work/ad-campaign-launch.webp" },
+      { title: "Growth Reports", tag: "Analytics", image: "/images/ad-landing/work/growth-dashboard.webp" },
     ],
   },
   packages: {
@@ -235,6 +236,6 @@ export const allServices: AdServiceContent = {
   },
   sections: {
     a: ["logos", "benefits", "portfolio", "packages", "process", "whyUs", "testimonials", "faq", "finalCta"],
-    b: ["logos", "stats", "benefits", "packages", "testimonials", "faq", "finalCta"],
+    b: ["logos", "stats", "benefits", "portfolio", "packages", "testimonials", "faq", "finalCta"],
   },
 };

@@ -116,6 +116,7 @@ export default function SectionEditor({
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-xs font-medium text-muted-foreground">
                   {list.itemNoun} {idx + 1}
+                  {item.title ? ` — ${item.title}` : ""}
                 </span>
                 <div className="flex items-center gap-1">
                   <IconBtn title="Move up" onClick={() => moveItem(idx, -1)} disabled={idx === 0}>
@@ -139,7 +140,7 @@ export default function SectionEditor({
                       <textarea
                         value={item[f.name] ?? ""}
                         onChange={(e) => setItemField(idx, f.name, e.target.value)}
-                        rows={2}
+                        rows={f.rows ?? 2}
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-heading outline-none focus:border-primary"
                       />
                     ) : (

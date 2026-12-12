@@ -86,9 +86,12 @@ function buildHtml(lead: Lead, label: string): string {
       ? row("Email", `<a href="mailto:${esc(lead.email)}" style="color:#0242a2">${esc(lead.email)}</a>`)
       : "",
     lead.phone ? row("Phone", esc(lead.phone)) : "",
+    lead.whatsapp ? row("WhatsApp", esc(lead.whatsapp)) : "",
     lead.company ? row("Company", esc(lead.company)) : "",
     lead.packageCategory ? row("Package", esc(lead.packageCategory)) : "",
     lead.budget ? row("Budget", esc(lead.budget)) : "",
+    // Typed by the visitor (ad pages); the auto-detected location follows.
+    lead.city ? row("City (given)", esc(lead.city)) : "",
     lead.location ? row("Location", locationHtml(lead.location)) : "",
     row("Source", esc(lead.source ?? "—")),
     ...(lead.tracking ? trackingRows(lead.tracking) : []),

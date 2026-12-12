@@ -6,20 +6,33 @@ import type { LeadTracking } from "@/server/contact/queries";
 /**
  * Lead submissions from the ad landing pages (/lp/...).
  *
- * Kept apart from the site-wide contactSchema because ad forms are shorter:
- * name + phone are required, email and message are optional.
+ * Kept apart from the site-wide contactSchema because ad forms ask less:
+ * name + phone are required; WhatsApp, email, company, city, need and message
+ * are optional.
  */
 
 const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal(""));
+
+const PHONE_RE = /^\+?\d{10,15}$/;
+const stripPhone = (v: string) => v.replace(/[\s()-]/g, "");
 
 export const adLeadSchema = z.object({
   name: z.string().trim().min(2, "Please enter your name").max(120),
   phone: z
     .string()
     .trim()
-    .transform((v) => v.replace(/[\s()-]/g, ""))
-    .pipe(z.string().regex(/^\+?\d{10,15}$/, "Please enter a valid phone number")),
+    .transform(stripPhone)
+    .pipe(z.string().regex(PHONE_RE, "Please enter a valid phone number")),
+  whatsapp: z
+    .string()
+    .trim()
+    .transform(stripPhone)
+    .pipe(z.string().regex(PHONE_RE, "Please enter a valid WhatsApp number"))
+    .optional()
+    .or(z.literal("")),
   email: z.email("Enter a valid email").max(200).optional().or(z.literal("")),
+  company: optionalText(120),
+  city: optionalText(120),
   need: optionalText(120),
   message: optionalText(2000),
   /** Honeypot: hidden from people, filled in by bots. */
@@ -106,6 +119,9 @@ export async function buildAdLead(input: AdLeadInput) {
     name: input.name,
     email: input.email || "",
     phone: input.phone,
+    whatsapp: input.whatsapp || null,
+    company: input.company || "",
+    city: input.city || null,
     message,
     // No packageCategory: that would replace the "Ad Pages" filter tag in the
     // admin leads table. The service is in `tracking` instead.
