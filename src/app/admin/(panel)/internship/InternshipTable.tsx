@@ -240,10 +240,7 @@ function DetailModal({ reg, inBin, onClose }: { reg: Registration; inBin: boolea
             {reg.city || "—"}
             {reg.state ? `, ${reg.state}` : ""}
           </Row>
-          <Row label="Last passed">
-            {reg.lastCourse || "—"}
-            {reg.percentage ? <span className="text-muted-foreground"> · {reg.percentage}</span> : null}
-          </Row>
+          <Row label="Percentage / grade">{reg.percentage || "—"}</Row>
         </Section>
 
         <Section title="College & programme">

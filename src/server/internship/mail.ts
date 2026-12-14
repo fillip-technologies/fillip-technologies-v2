@@ -79,7 +79,7 @@ export async function notifyTeamOfRegistration(r: Registration, attachments: Mai
     row("College", `${esc(r.collegeName)}${r.collegeIsCustom ? " <em>(custom entry)</em>" : ""}`),
     row("Course / batch", `${esc(r.course)} · ${esc(r.batch)}`),
     row("Enrolment no.", esc(r.enrolmentNo)),
-    row("Last passed", `${esc(r.lastCourse)} · ${esc(r.percentage)}`),
+    row("Percentage / grade", esc(r.percentage)),
     row("Track / mode", `${esc(r.domain)} · ${esc(r.mode)}`),
     row("Payment", `₹${r.payment.amount} · ${esc(r.payment.paymentId ?? "—")}${r.payment.method ? ` · ${esc(r.payment.method)}` : ""}`),
     r.location ? row("Location", esc(r.location.label)) : "",

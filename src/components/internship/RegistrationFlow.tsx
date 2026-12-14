@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   CalendarDays,
   Check,
   CircleCheck,
@@ -33,7 +32,6 @@ import {
   IMPORTANT_NOTES,
   INDIAN_STATES,
   INTERNSHIP_PHONE,
-  LAST_PASSED_COURSES,
   MODE_OPTIONS,
   MODES,
   PREFILL_EVENT,
@@ -74,7 +72,6 @@ type Details = {
   gender: string;
   state: string;
   city: string;
-  lastCourse: string;
   percentage: string;
 };
 
@@ -133,7 +130,6 @@ const INITIAL_DETAILS: Details = {
   gender: "",
   state: "",
   city: "",
-  lastCourse: "",
   percentage: "",
 };
 
@@ -158,7 +154,6 @@ const DETAIL_ORDER: ErrorKey[] = [
   "gender",
   "state",
   "city",
-  "lastCourse",
   "percentage",
   "agreed",
 ];
@@ -187,7 +182,6 @@ function validateDetails(d: Details, idCard: File | null, agreed: boolean, track
   if (!d.gender) e.gender = "Select your gender.";
   if (!d.state) e.state = "Select your state / UT.";
   if (!d.city.trim()) e.city = "Enter your city or district.";
-  if (!d.lastCourse) e.lastCourse = "Select your last passed course.";
   if (!PERCENT_RE.test(d.percentage.trim())) e.percentage = "Enter a percentage like 78.5 or a grade like A+.";
   if (!agreed) e.agreed = "Please agree to the terms & conditions.";
   return e;
@@ -788,17 +782,6 @@ export default function RegistrationFlow() {
                           onChange={(e) => update("city", e.target.value)}
                           placeholder="e.g. Patna"
                           error={errors.city}
-                        />
-                      </FieldShell>
-                      <FieldShell id="intern-lastCourse" label="Last passed course" required error={errors.lastCourse}>
-                        <IconSelect
-                          id="intern-lastCourse"
-                          icon={BookOpen}
-                          value={details.lastCourse}
-                          onChange={(e) => update("lastCourse", e.target.value)}
-                          placeholder="Select course"
-                          options={LAST_PASSED_COURSES}
-                          error={errors.lastCourse}
                         />
                       </FieldShell>
                       <FieldShell

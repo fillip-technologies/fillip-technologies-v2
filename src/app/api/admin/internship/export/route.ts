@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   const header = [
     "Registration no", "Submitted (UTC)", "Name", "First name", "Middle name", "Last name", "Email", "Phone", "Alt phone",
-    "Gender", "State", "City", "College", "Custom college", "Branch", "Batch year", "Enrolment no", "Last passed course",
+    "Gender", "State", "City", "College", "Custom college", "Branch", "Batch year", "Enrolment no",
     "Percentage / grade", "ID card on file", "Track", "Mode", "Amount", "Razorpay order ID",
     "Razorpay payment ID", "Payment method", "Paid at (UTC)", "Status", "Batch", "Reviewed by", "Rejection reason", "Notes",
   ];
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       [
         r.registrationNo, r.createdAt, r.name, r.firstName, r.middleName, r.lastName, r.email, r.phone, r.altPhone,
         r.gender === "Prefer not to say" ? "" : r.gender, r.state, r.city, r.collegeName, r.collegeIsCustom ? "yes" : "no", r.course, r.batch, r.enrolmentNo,
-        r.lastCourse, r.percentage, r.idCard ? "yes" : "no", r.domain, r.mode, r.payment.amount, r.payment.orderId,
+        r.percentage, r.idCard ? "yes" : "no", r.domain, r.mode, r.payment.amount, r.payment.orderId,
         r.payment.paymentId, r.payment.method, r.payment.paidAt, r.status, r.batchName, r.reviewedBy, r.rejectionReason, r.adminNotes,
       ]
         .map(cell)

@@ -264,7 +264,6 @@ export const MODE_OPTIONS: readonly { value: (typeof MODES)[number]; title: stri
   { value: "Offline (Classroom)", title: "Classroom", sub: "Kankarbagh, Patna" },
 ];
 
-export const LAST_PASSED_COURSES = ["10th", "12th", "Diploma", "Graduation", "Post Graduation", "Other"] as const;
 
 /** Max size of the college ID card upload, in MB. */
 export const ID_CARD_MAX_MB = 3;

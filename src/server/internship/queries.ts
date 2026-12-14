@@ -38,7 +38,6 @@ export type Registration = {
   course: string;
   batch: string;
   enrolmentNo: string;
-  lastCourse: string;
   percentage: string;
   idCard: IdCardFile | null;
   trackId: string;
@@ -82,7 +81,6 @@ function toRegistration(d: any): Registration {
     course: d.course,
     batch: d.batch,
     enrolmentNo: d.enrolment_no ?? "",
-    lastCourse: d.last_course ?? "",
     percentage: d.percentage ?? "",
     // Explicit fields only: never pass the stored file bytes along.
     idCard: d.id_card?.filename
@@ -189,7 +187,6 @@ export async function upsertUnpaidRegistration(
     course: input.course,
     batch: input.batch,
     enrolment_no: input.enrolment,
-    last_course: input.lastCourse,
     percentage: input.percentage,
     id_card: extras.idCard,
     id_card_blob: extras.idCardBlob,

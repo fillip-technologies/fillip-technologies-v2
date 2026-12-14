@@ -78,7 +78,6 @@ export async function POST(request: Request) {
     gender: str("gender"),
     state: str("state"),
     city: str("city"),
-    lastCourse: str("lastCourse"),
     percentage: str("percentage"),
     agreed: str("agreed") === "true",
   });

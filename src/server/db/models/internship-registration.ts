@@ -27,7 +27,6 @@ const registrationSchema = new Schema(
     course: { type: String, required: true },
     batch: { type: String, required: true },
     enrolment_no: { type: String, required: true },
-    last_course: { type: String, required: true },
     percentage: { type: String, required: true }, // percentage or letter grade, as entered
 
     // College ID card: Cloudinary raw file (url), or url null with the bytes in id_card_blob.

@@ -4,7 +4,6 @@ import {
   GENDERS,
   ID_CARD_MAX_MB,
   INDIAN_STATES,
-  LAST_PASSED_COURSES,
   MODES,
   TRACKS,
 } from "@/components/internship/constants";
@@ -45,7 +44,6 @@ export const registrationSchema = z
     gender: z.enum(GENDERS, { message: "Select your gender." }),
     state: z.enum(INDIAN_STATES, { message: "Select your state / UT." }),
     city: trimmed(80).min(1, "Enter your city or district."),
-    lastCourse: z.enum(LAST_PASSED_COURSES, { message: "Select your last passed course." }),
     percentage: trimmed(6).regex(PERCENT_RE, "Enter a percentage like 78.5 or a grade like A+."),
 
     agreed: z.literal(true, { message: "Please agree to the terms & conditions." }),
