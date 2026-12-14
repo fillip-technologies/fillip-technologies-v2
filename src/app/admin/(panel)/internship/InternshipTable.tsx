@@ -13,6 +13,7 @@ import {
   updateRegistrationStatusAction,
 } from "@/server/internship/actions";
 import ConfirmButton from "../ConfirmButton";
+import { CertificateSection, EditButton, EditDetails } from "./RegistrationEditors";
 
 const STATUS_STYLES: Record<RegistrationStatus, string> = {
   unpaid: "border-amber-300 bg-amber-50 text-amber-800",
@@ -35,6 +36,7 @@ function When({ iso }: { iso: string }) {
 
 export default function InternshipTable({ rows, inBin }: { rows: Registration[]; inBin: boolean }) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [startEditing, setStartEditing] = useState(false);
   // Derive from the fresh rows so the drawer reflects revalidated data.
   const active = rows.find((r) => r.id === activeId) ?? null;
 
@@ -55,7 +57,10 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
             {rows.map((r) => (
               <tr
                 key={r.id}
-                onClick={() => setActiveId(r.id)}
+                onClick={() => {
+                  setStartEditing(false);
+                  setActiveId(r.id);
+                }}
                 className="cursor-pointer border-b border-border/60 align-top transition-colors hover:bg-primary/[0.035]"
               >
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-heading">{r.registrationNo}</td>
@@ -101,6 +106,13 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
                       <BinActions id={r.id} />
                     ) : (
                       <>
+                        <EditButton
+                          compact
+                          onClick={() => {
+                            setStartEditing(true);
+                            setActiveId(r.id);
+                          }}
+                        />
                         {r.status === "unpaid" && r.payment.orderId ? <SyncPayment id={r.id} /> : null}
                         <ConfirmButton
                           label="Delete"
@@ -121,7 +133,7 @@ export default function InternshipTable({ rows, inBin }: { rows: Registration[];
         </table>
       </div>
 
-      {active ? <DetailModal reg={active} inBin={inBin} onClose={() => setActiveId(null)} /> : null}
+      {active ? <DetailModal key={`${active.id}-${startEditing}`} reg={active} inBin={inBin} startEditing={startEditing} onClose={() => setActiveId(null)} /> : null}
     </>
   );
 }
@@ -181,7 +193,8 @@ function BinActions({ id }: { id: string }) {
 /* ------------------------------------------------------------------ */
 /* Detail modal                                                        */
 
-function DetailModal({ reg, inBin, onClose }: { reg: Registration; inBin: boolean; onClose: () => void }) {
+function DetailModal({ reg, inBin, startEditing, onClose }: { reg: Registration; inBin: boolean; startEditing: boolean; onClose: () => void }) {
+  const [editing, setEditing] = useState(startEditing && !inBin);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -217,12 +230,17 @@ function DetailModal({ reg, inBin, onClose }: { reg: Registration; inBin: boolea
           </div>
           <div className="flex items-center gap-3">
             <StatusBadge status={reg.status} />
+            {!inBin && !editing ? <EditButton onClick={() => setEditing(true)} /> : null}
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-heading">
               <X size={18} />
             </button>
           </div>
         </div>
 
+        {editing ? (
+          <EditDetails reg={reg} onDone={() => setEditing(false)} />
+        ) : (
+          <>
         <Section title="Student">
           <Row label="Email">
             <a href={`mailto:${reg.email}`} className="text-primary hover:underline">
@@ -331,16 +349,20 @@ function DetailModal({ reg, inBin, onClose }: { reg: Registration; inBin: boolea
           </Section>
         ) : null}
 
-        {!inBin ? (
+          </>
+        )}
+
+        {!inBin && !editing ? (
           <div className="space-y-5 px-5 py-4">
             <StatusActions reg={reg} />
+            <CertificateSection reg={reg} />
             <Notes reg={reg} />
           </div>
-        ) : (
+        ) : inBin ? (
           <div className="flex gap-2 px-5 py-4">
             <BinActions id={reg.id} />
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

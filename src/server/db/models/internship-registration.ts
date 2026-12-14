@@ -1,5 +1,5 @@
 import "server-only";
-import { Schema, model, models, type InferSchemaType, type Model } from "mongoose";
+import { Schema, deleteModel, model, models, type InferSchemaType, type Model } from "mongoose";
 
 const registrationSchema = new Schema(
   {
@@ -58,6 +58,8 @@ const registrationSchema = new Schema(
       enum: ["unpaid", "paid", "batch_allotted", "rejected"],
       default: "unpaid",
     },
+    // Certificate of completion id, entered by an admin and printed on the PDF.
+    certificate_id: { type: String, default: null },
     admin_notes: { type: String, default: null },
     rejection_reason: { type: String, default: null },
     // Admin who last changed the status (reject / batch allotment).
@@ -83,11 +85,19 @@ registrationSchema.index(
   { "payment.razorpay_payment_id": 1 },
   { unique: true, partialFilterExpression: { "payment.razorpay_payment_id": { $type: "string" } } }
 );
+registrationSchema.index(
+  { certificate_id: 1 },
+  { unique: true, partialFilterExpression: { certificate_id: { $type: "string" } } }
+);
 registrationSchema.index({ created_at: -1 });
 registrationSchema.index({ status: 1, deleted_at: 1 });
 registrationSchema.index({ email: 1, domain: 1 });
 
 export type InternshipRegistrationDoc = InferSchemaType<typeof registrationSchema>;
+// In dev, hot reload can keep a model compiled from an older schema (new fields get silently dropped).
+if (models.InternshipRegistration && !models.InternshipRegistration.schema.path("certificate_id")) {
+  deleteModel("InternshipRegistration");
+}
 export const InternshipRegistrationModel: Model<InternshipRegistrationDoc> =
   (models.InternshipRegistration as Model<InternshipRegistrationDoc>) ??
   model<InternshipRegistrationDoc>("InternshipRegistration", registrationSchema);

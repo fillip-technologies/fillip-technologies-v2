@@ -72,6 +72,13 @@ export default async function InternshipDashboardPage({ searchParams }: { search
             Verify payments, allot batches and manage students registered through the internship page.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href="/admin/internship/certificate-setup"
+          className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-heading hover:bg-muted"
+        >
+          Certificate setup
+        </Link>
         <Link
           href="/admin/internship/colleges"
           className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-heading hover:bg-muted"
@@ -81,6 +88,7 @@ export default async function InternshipDashboardPage({ searchParams }: { search
             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{colleges.pending} to review</span>
           ) : null}
         </Link>
+        </div>
       </div>
 
       <div className="mb-5 flex flex-wrap gap-2">

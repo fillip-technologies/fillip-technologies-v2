@@ -46,6 +46,7 @@ export type Registration = {
   termsAcceptedAt: string;
   payment: RegistrationPayment;
   status: RegistrationStatus;
+  certificateId: string | null;
   adminNotes: string | null;
   rejectionReason: string | null;
   reviewedBy: string | null;
@@ -100,6 +101,7 @@ function toRegistration(d: any): Registration {
       confirmedVia: p.confirmed_via ?? null,
     },
     status: d.status,
+    certificateId: d.certificate_id ?? null,
     adminNotes: d.admin_notes ?? null,
     rejectionReason: d.rejection_reason ?? null,
     reviewedBy: d.reviewed_by ?? null,
@@ -403,4 +405,75 @@ export async function deleteRegistrationForever(id: string): Promise<boolean> {
   await dbConnect();
   const res = await InternshipRegistrationModel.deleteOne({ _id: id, deleted_at: { $ne: null } });
   return res.deletedCount > 0;
+}
+
+/** Thrown when a certificate id is already used by another registration. */
+export class DuplicateCertificateIdError extends Error {}
+
+export async function setRegistrationCertificateId(id: string, certificateId: string | null): Promise<boolean> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return false;
+  await dbConnect();
+  try {
+    const res = await InternshipRegistrationModel.updateOne({ _id: id }, { $set: { certificate_id: certificateId } });
+    return res.matchedCount > 0;
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) throw new DuplicateCertificateIdError("Certificate ID already in use.");
+    throw err;
+  }
+}
+
+export type RegistrationDetailsUpdate = {
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  phone: string;
+  altPhone: string;
+  email: string;
+  gender: string;
+  state: string;
+  city: string;
+  percentage: string;
+  collegeName: string;
+  course: string;
+  batch: string;
+  enrolmentNo: string;
+  trackId: string;
+  domain: string;
+  mode: string;
+};
+
+/** Admin edit of the student, college and programme details. */
+export async function updateRegistrationDetails(id: string, v: RegistrationDetailsUpdate): Promise<Registration | null> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  await dbConnect();
+  const current = await InternshipRegistrationModel.findById(id, { college_name: 1, college_id: 1, college_is_custom: 1 }).lean();
+  if (!current) return null;
+  const collegeChanged = current.college_name !== v.collegeName;
+  const set: Record<string, unknown> = {
+    name: fullNameOf(v),
+    first_name: v.firstName,
+    middle_name: v.middleName || null,
+    last_name: v.lastName || null,
+    phone: v.phone,
+    alt_phone: v.altPhone || null,
+    email: v.email.toLowerCase(),
+    gender: v.gender,
+    state: v.state,
+    city: v.city,
+    percentage: v.percentage,
+    college_name: v.collegeName,
+    course: v.course,
+    batch: v.batch,
+    enrolment_no: v.enrolmentNo,
+    track_id: v.trackId,
+    domain: v.domain,
+    mode: v.mode,
+  };
+  // A renamed college no longer points at the matched record.
+  if (collegeChanged) {
+    set.college_id = null;
+    set.college_is_custom = true;
+  }
+  const doc = await InternshipRegistrationModel.findByIdAndUpdate(id, { $set: set }, { returnDocument: "after", projection: NO_BLOB }).lean();
+  return doc ? toRegistration(doc) : null;
 }

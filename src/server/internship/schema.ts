@@ -73,3 +73,24 @@ export const verifyPaymentSchema = z.object({
   razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/),
   razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/),
 });
+
+/** Admin edit form: student, college and programme details (looser than the public form: free-text batch). */
+export const adminEditSchema = z.object({
+  firstName: trimmed(50).min(1, "Enter the first name."),
+  middleName: trimmed(50).default(""),
+  lastName: trimmed(50).default(""),
+  phone: trimmed(16).regex(PHONE_RE, "Enter a valid contact number."),
+  altPhone: trimmed(16).refine((v) => v === "" || PHONE_RE.test(v), "Enter a valid alternate number or leave it empty.").default(""),
+  email: trimmed(150).email("Enter a valid email address."),
+  gender: z.enum(GENDERS, { message: "Select a gender." }),
+  state: z.enum(INDIAN_STATES, { message: "Select a state / UT." }),
+  city: trimmed(80).min(1, "Enter the city."),
+  percentage: trimmed(6).regex(PERCENT_RE, "Enter a percentage like 78.5 or a grade like A+."),
+  collegeName: trimmed(COLLEGE_NAME_MAX).min(2, "Enter the college name."),
+  course: trimmed(80).min(1, "Enter the course."),
+  batch: trimmed(30).min(1, "Enter the batch / year."),
+  enrolmentNo: trimmed(60).min(1, "Enter the enrolment number."),
+  trackId: z.enum(TRACKS.map((t) => t.id) as [string, ...string[]], { message: "Choose a track." }),
+  mode: z.enum(MODES, { message: "Choose a mode." }),
+});
+export type AdminEditInput = z.infer<typeof adminEditSchema>;
