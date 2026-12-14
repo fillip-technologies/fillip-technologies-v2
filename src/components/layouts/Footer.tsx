@@ -192,7 +192,7 @@ export default function Footer() {
                   <FaThreads className="h-4.5 w-4.5" aria-hidden="true" />
                 </a>
                 <a
-                  href="https://youtube.com/channel/UCR7oww-nQszfqAsf19T2UtQ"
+                  href="https://youtube.com/@filliptechnologiesindia?si=M7ZCWVIncsX5mm8v"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center h-9 w-9 rounded-full bg-white text-[#FF0000] transition-all duration-300 hover:-translate-y-0.5 hover:bg-white/90"

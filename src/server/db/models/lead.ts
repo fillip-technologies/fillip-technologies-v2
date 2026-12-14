@@ -4,8 +4,15 @@ import { Schema, model, models, type InferSchemaType, type Model } from "mongoos
 const leadSchema = new Schema(
   {
     name: { type: String, required: true },
-    email: { type: String, required: true },
+    // Empty for ad landing page leads, whose short form asks only name + phone.
+    // Every other form still requires an email (see contactSchema).
+    email: { type: String, default: "" },
     phone: { type: String, default: null },
+    // Ad landing page leads: the WhatsApp number (same as phone when the visitor
+    // ticks "same number") and the city / area they typed. The auto-detected
+    // location stays in `location`.
+    whatsapp: { type: String, default: null },
+    city: { type: String, default: null },
     company: { type: String, default: null },
     budget: { type: String, default: null },
     message: { type: String, required: true },
@@ -19,6 +26,9 @@ const leadSchema = new Schema(
     // Career applications only: the uploaded resume as { url, filename, type }.
     // Null for every other lead source.
     resume: { type: Schema.Types.Mixed, default: null },
+    // Ad landing page leads only: which ad page, design and platform the lead
+    // came from, plus UTM / click-id values. Null for every other lead source.
+    tracking: { type: Schema.Types.Mixed, default: null },
     status: { type: String, required: true, default: "new" }, // new | contacted | closed
     created_at: { type: Date, required: true, default: Date.now },
     // Soft-delete timestamp. Null/absent = active; a date = in the Bin (trash),

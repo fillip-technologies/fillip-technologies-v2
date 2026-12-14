@@ -112,9 +112,14 @@ export async function rateLimit(
   return rateLimitLocal(key, limit, windowMs);
 }
 
+/** Best-effort client IP from any Headers-like object. */
+export function ipFromHeaders(headers: Pick<Headers, "get">): string {
+  const fwd = headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0]!.trim();
+  return headers.get("x-real-ip")?.trim() || "unknown";
+}
+
 /** Best-effort client IP from proxy headers, falling back to a fixed bucket. */
 export function clientIp(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0]!.trim();
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  return ipFromHeaders(request.headers);
 }

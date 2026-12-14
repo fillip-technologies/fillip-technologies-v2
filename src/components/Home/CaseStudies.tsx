@@ -139,15 +139,7 @@ export default function CaseStudies({ content: raw = {}, caseStudies = [] }: { c
 
           <div
             ref={sliderRef}
-            className="
-              flex
-              gap-8
-              overflow-x-auto
-              pb-6
-              scrollbar-none
-              snap-x
-              snap-mandatory
-            "
+            className="flex snap-x snap-mandatory gap-8 overflow-x-auto pb-6 scrollbar-none"
           >
             {caseStudies.map((item, index) => (
               <motion.article
@@ -161,48 +153,27 @@ export default function CaseStudies({ content: raw = {}, caseStudies = [] }: { c
                 whileHover={{
                   y: -10,
                 }}
-                className="
-                  group
-                  relative
-                  h-[520px]
-                  w-[420px]
-                  flex-shrink-0
-                  overflow-hidden
-                  rounded-[40px]
-                  snap-start
-                "
+                className="group relative h-[520px] w-[420px] flex-shrink-0 snap-start overflow-hidden rounded-[40px]"
               >
                 <Link href={item.href} className="absolute inset-0 block" aria-label={`View case study: ${item.title}`}>
-                  {/* Background Image */}
-
                   {item.image && (
-                  <Image
-                    src={item.image}
-                    alt={item.title}
-                    fill
-                    sizes="420px"
-                    className="
-                      object-cover
-                      transition-transform
-                      duration-700
-                      group-hover:scale-105
-                    "
-                  />
+                    <Image
+                      src={item.image}
+                      alt={item.title}
+                      fill
+                      sizes="420px"
+                      className="object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
                   )}
-
-                  {/* Overlay */}
 
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
 
-                  {/* Content */}
-
                   <div className="absolute bottom-0 left-0 right-0 p-8 text-white">
-
                     <h3 className="text-4xl font-medium leading-tight">
                       {item.title}
                     </h3>
 
-                    <p className="mt-4 text-white/80 leading-relaxed line-clamp-1">
+                    <p className="mt-4 line-clamp-1 leading-relaxed text-white/80">
                       {item.excerpt}
                     </p>
 
@@ -211,41 +182,13 @@ export default function CaseStudies({ content: raw = {}, caseStudies = [] }: { c
                         View Case Study
                       </span>
 
-                      <div
-                        className="
-                          flex
-                          h-12
-                          w-12
-                          items-center
-                          justify-center
-                          rounded-full
-                          border
-                          border-white/30
-                          backdrop-blur
-                          transition-all
-                          duration-300
-                          group-hover:translate-x-1
-                        "
-                      >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/30 backdrop-blur transition-all duration-300 group-hover:translate-x-1">
                         <ArrowRight size={18} />
                       </div>
                     </div>
                   </div>
 
-                  {/* Hover Ring */}
-
-                  <div
-                    className="
-                      absolute
-                      inset-0
-                      rounded-[40px]
-                      ring-1
-                      ring-transparent
-                      transition-all
-                      duration-500
-                      group-hover:ring-white/20
-                    "
-                  />
+                  <div className="absolute inset-0 rounded-[40px] ring-1 ring-transparent transition-all duration-500 group-hover:ring-white/20" />
                 </Link>
               </motion.article>
             ))}
