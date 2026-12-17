@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Users, FileText, Mail, Briefcase, Trash2, GraduationCap, Megaphone } from "lucide-react";
+import { Users, FileText, Mail, Briefcase, Trash2, GraduationCap, Megaphone, Settings } from "lucide-react";
 
 // Admin sidebar navigation. Add new admin features here as they're built.
 // `exact` highlights only on an exact path match (use for index routes like /admin).
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { href: "/admin/bin", label: "Bin", icon: Trash2, exact: false },
   { href: "/admin/mail", label: "Mail", icon: Mail, exact: false },
   { href: "/admin/cms", label: "Content", icon: FileText, exact: false },
+  { href: "/admin/settings/smtp", label: "SMTP Settings", icon: Settings, exact: false },
 ];
 
 export default function AdminNav() {

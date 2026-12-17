@@ -1,47 +1,14 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
 import { z } from "zod";
 import { COMPANY } from "@/data/pricing";
-
-const globalForMail = globalThis as unknown as { authResetTransporter?: Transporter };
-
-function getSmtpConfig() {
-  const host = process.env.SMTP_HOST?.trim() || process.env.MAIL_HOST?.trim();
-  const port = Number(process.env.SMTP_PORT || process.env.MAIL_PORT || 587);
-  const user = process.env.SMTP_USER?.trim() || process.env.MAIL_USERNAME?.trim();
-  const pass = process.env.SMTP_PASS || process.env.MAIL_PASSWORD;
-  const encryption = process.env.MAIL_ENCRYPTION?.trim().toLowerCase();
-
-  if (!host || !user || !pass) {
-    throw new Error(
-      "SMTP is not configured. Set SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS (or MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD) in .env / .env.local."
-    );
-  }
-
-  return { host, port, user, pass, secure: port === 465 || encryption === "ssl" };
-}
-
-function getTransporter(): Transporter {
-  if (globalForMail.authResetTransporter) return globalForMail.authResetTransporter;
-
-  const { host, port, user, pass, secure } = getSmtpConfig();
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure, // true for 465/SSL, false for 587/STARTTLS
-    auth: { user, pass },
-  });
-
-  globalForMail.authResetTransporter = transporter;
-  return transporter;
-}
+import { requireMailer } from "@/server/mail/transport";
 
 /**
- * Returns the recovery inbox configured in `.env` (`SEND_MAIL`) and
- * validates that both SMTP and the recipient email are configured.
+ * Returns the recovery inbox configured in `.env` (`SEND_MAIL`) and checks
+ * that SMTP (admin settings or env) and the recipient are both configured.
  */
-export function ensureResetMailReady(): { to: string; from: string } {
-  const { user } = getSmtpConfig();
+export async function ensureResetMailReady(): Promise<{ to: string; from: string }> {
+  const mailer = await requireMailer();
   const rawRecipient =
     process.env.SEND_MAIL?.trim() ||
     process.env.send_mail?.trim() ||
@@ -55,11 +22,7 @@ export function ensureResetMailReady(): { to: string; from: string } {
     );
   }
 
-  const from =
-    process.env.SMTP_FROM?.trim() ||
-    process.env.MAIL_FROM_ADDRESS?.trim() ||
-    `${COMPANY.name} <${user}>`;
-  return { to: parsedRecipient.data.toLowerCase(), from };
+  return { to: parsedRecipient.data.toLowerCase(), from: mailer.from };
 }
 
 function esc(value: string): string {
@@ -102,12 +65,11 @@ export async function sendPasswordResetOtpEmail(params: {
   otp: string;
   expiresInMinutes: number;
 }): Promise<void> {
-  const { to, from } = ensureResetMailReady();
-  const transporter = getTransporter();
+  const { to } = await ensureResetMailReady();
+  const mailer = await requireMailer();
   const { adminEmail, otp, expiresInMinutes } = params;
 
-  await transporter.sendMail({
-    from,
+  await mailer.send({
     to,
     subject: `Admin Password Reset OTP — ${COMPANY.name}`,
     text: [

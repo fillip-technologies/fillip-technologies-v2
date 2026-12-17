@@ -60,6 +60,8 @@ const registrationSchema = new Schema(
     },
     // Certificate of completion id, entered by an admin and printed on the PDF.
     certificate_id: { type: String, default: null },
+    // When the certificate PDF was last emailed to the student (batch certificate mail).
+    certificate_sent_at: { type: Date, default: null },
     admin_notes: { type: String, default: null },
     rejection_reason: { type: String, default: null },
     // Admin who last changed the status (reject / batch allotment).
@@ -95,7 +97,7 @@ registrationSchema.index({ email: 1, domain: 1 });
 
 export type InternshipRegistrationDoc = InferSchemaType<typeof registrationSchema>;
 // In dev, hot reload can keep a model compiled from an older schema (new fields get silently dropped).
-if (models.InternshipRegistration && !models.InternshipRegistration.schema.path("certificate_id")) {
+if (models.InternshipRegistration && !models.InternshipRegistration.schema.path("certificate_sent_at")) {
   deleteModel("InternshipRegistration");
 }
 export const InternshipRegistrationModel: Model<InternshipRegistrationDoc> =

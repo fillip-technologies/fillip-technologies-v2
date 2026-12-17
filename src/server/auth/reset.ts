@@ -149,7 +149,7 @@ export type ActiveOtpStatus = {
 export async function getActiveOtpStatus(): Promise<ActiveOtpStatus> {
   let to: string;
   try {
-    ({ to } = ensureResetMailReady());
+    ({ to } = await ensureResetMailReady());
     getSecretString();
   } catch (err) {
     return {
@@ -202,7 +202,7 @@ export type RequestOtpResult =
   | { ok: false; error: string; resendAvailableAt?: number | null };
 
 async function performOtpRequest(options?: { forceResend?: boolean }): Promise<RequestOtpResult> {
-  const { to } = ensureResetMailReady();
+  const { to } = await ensureResetMailReady();
   getSecretString();
 
   const admin = await resolveResetTargetAdmin(to);
@@ -303,7 +303,7 @@ export type VerifyOtpResult =
 
 export async function verifyOtpForConfiguredAdmin(rawOtp: string): Promise<VerifyOtpResult> {
   const otp = rawOtp.trim();
-  const { to } = ensureResetMailReady();
+  const { to } = await ensureResetMailReady();
   getSecretString();
 
   const admin = await resolveResetTargetAdmin(to);

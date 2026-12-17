@@ -47,6 +47,7 @@ export type Registration = {
   payment: RegistrationPayment;
   status: RegistrationStatus;
   certificateId: string | null;
+  certificateSentAt: string | null;
   adminNotes: string | null;
   rejectionReason: string | null;
   reviewedBy: string | null;
@@ -102,6 +103,7 @@ function toRegistration(d: any): Registration {
     },
     status: d.status,
     certificateId: d.certificate_id ?? null,
+    certificateSentAt: iso(d.certificate_sent_at),
     adminNotes: d.admin_notes ?? null,
     rejectionReason: d.rejection_reason ?? null,
     reviewedBy: d.reviewed_by ?? null,
@@ -405,6 +407,97 @@ export async function deleteRegistrationForever(id: string): Promise<boolean> {
   await dbConnect();
   const res = await InternshipRegistrationModel.deleteOne({ _id: id, deleted_at: { $ne: null } });
   return res.deletedCount > 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Batch certificate mail                                              */
+
+export type CertificateBatch = { name: string; students: number; withCertificateId: number; sent: number };
+
+/** Batches (batch name given at allotment) with how many students are ready / already mailed. */
+export async function listCertificateBatches(): Promise<{ batches: CertificateBatch[]; unnamed: number }> {
+  await dbConnect();
+  const rows = await InternshipRegistrationModel.aggregate<{ _id: string | null; students: number; withId: number; sent: number }>([
+    { $match: { status: "batch_allotted", deleted_at: null } },
+    {
+      $group: {
+        _id: "$batch_name",
+        students: { $sum: 1 },
+        withId: { $sum: { $cond: [{ $gt: ["$certificate_id", null] }, 1, 0] } },
+        sent: { $sum: { $cond: [{ $gt: ["$certificate_sent_at", null] }, 1, 0] } },
+      },
+    },
+  ]);
+  const batches = rows
+    .filter((r) => r._id)
+    .map((r) => ({ name: r._id as string, students: r.students, withCertificateId: r.withId, sent: r.sent }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+  const unnamed = rows.find((r) => !r._id)?.students ?? 0;
+  return { batches, unnamed };
+}
+
+/** Students of one batch (batch-allotted, not trashed), by name. */
+export async function listBatchStudents(batchName: string): Promise<Registration[]> {
+  await dbConnect();
+  const docs = await InternshipRegistrationModel.find(
+    { status: "batch_allotted", deleted_at: null, batch_name: batchName },
+    NO_BLOB
+  )
+    .sort({ name: 1 })
+    .lean();
+  return docs.map(toRegistration);
+}
+
+/**
+ * Give every student of a batch who has no certificate ID the next number in
+ * sequence: `${prefix}${number padded to digits}`, continuing after the highest
+ * number already used with that prefix by anyone. Students are numbered in
+ * name order (as listed on the certificate mail page).
+ */
+export async function assignMissingCertificateIds(
+  batchName: string,
+  prefix: string,
+  digits: number
+): Promise<{ id: string; certificateId: string }[]> {
+  await dbConnect();
+  const missing = await InternshipRegistrationModel.find(
+    { status: "batch_allotted", deleted_at: null, batch_name: batchName, certificate_id: null },
+    { _id: 1 }
+  )
+    .sort({ name: 1 })
+    .lean();
+  if (missing.length === 0) return [];
+
+  const pattern = new RegExp(`^${escapeRegex(prefix)}(\\d+)$`);
+  const used = await InternshipRegistrationModel.find(
+    { certificate_id: { $regex: `^${escapeRegex(prefix)}\\d+$` } },
+    { certificate_id: 1 }
+  ).lean();
+  let next = used.reduce((max, d) => Math.max(max, Number(pattern.exec(d.certificate_id ?? "")?.[1] ?? 0)), 0) + 1;
+
+  const assigned: { id: string; certificateId: string }[] = [];
+  for (const d of missing) {
+    // Retry on the rare clash (someone saved the same ID meanwhile).
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const certificateId = `${prefix}${String(next++).padStart(digits, "0")}`;
+      try {
+        const res = await InternshipRegistrationModel.updateOne(
+          { _id: d._id, certificate_id: null },
+          { $set: { certificate_id: certificateId } }
+        );
+        if (res.modifiedCount) assigned.push({ id: String(d._id), certificateId });
+        break;
+      } catch (err) {
+        if ((err as { code?: number }).code !== 11000) throw err;
+      }
+    }
+  }
+  return assigned;
+}
+
+export async function markCertificateSent(id: string): Promise<void> {
+  await dbConnect();
+  await InternshipRegistrationModel.updateOne({ _id: id }, { $set: { certificate_sent_at: new Date() } });
 }
 
 /** Thrown when a certificate id is already used by another registration. */

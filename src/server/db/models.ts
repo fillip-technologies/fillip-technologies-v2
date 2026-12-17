@@ -50,3 +50,6 @@ export { InternshipRegistrationModel, CounterModel } from "./models/internship-r
 
 export type { AdPageDoc } from "./models/ad-page";
 export { AdPageModel } from "./models/ad-page";
+
+export type { MailSettingsDoc } from "./models/mail-settings";
+export { MailSettingsModel } from "./models/mail-settings";

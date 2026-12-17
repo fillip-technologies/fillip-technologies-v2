@@ -1,28 +1,17 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
 import { COMPANY } from "@/data/pricing";
 import { ENGINEERS_CLINIC } from "@/components/internship/constants";
 import type { Registration } from "./queries";
+import { getMailer, SMTP_NOT_CONFIGURED } from "@/server/mail/transport";
 
 /**
  * Internship emails (team notification + student confirmations). All sends are
  * best-effort and no-op when SMTP isn't configured; callers must not let a
  * mail failure fail the request.
+ *
+ * They go out from the Internship mail account (Admin → SMTP Settings →
+ * Internship) when one is set up, otherwise from the general account.
  */
-const globalForMail = globalThis as unknown as { internshipTransporter?: Transporter };
-
-function getTransporter(): Transporter | null {
-  if (globalForMail.internshipTransporter) return globalForMail.internshipTransporter;
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!host || !user || !pass) return null;
-  const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
-  globalForMail.internshipTransporter = t;
-  return t;
-}
-
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const row = (label: string, value: string) =>
@@ -42,14 +31,29 @@ function shell(title: string, body: string): string {
 
 export type MailAttachment = { filename: string; content: Buffer; contentType: string };
 
-async function send(to: string, subject: string, html: string, replyTo?: string, attachments?: MailAttachment[]): Promise<void> {
-  const transporter = getTransporter();
-  if (!transporter) {
+/** Recipient meaning "the internship team inbox" (set on the Internship SMTP tab, else the company inbox). */
+const TEAM = Symbol("team");
+
+async function send(
+  to: string | typeof TEAM,
+  subject: string,
+  html: string,
+  opts: { replyTo?: string; attachments?: MailAttachment[] } = {}
+): Promise<void> {
+  const mailer = await getMailer("internship");
+  if (!mailer) {
     console.warn(`Internship email skipped (SMTP not configured): ${subject}`);
     return;
   }
-  const from = process.env.SMTP_FROM || `${COMPANY.name} <${process.env.SMTP_USER}>`;
-  await transporter.sendMail({ from, to, subject, html, replyTo, attachments });
+  const recipient = to === TEAM ? mailer.notifyEmail || COMPANY.email : to;
+  if (!recipient) {
+    console.warn(`Internship email skipped (no team inbox set): ${subject}`);
+    return;
+  }
+  // Student replies: with its own internship account they go to that account
+  // (its Reply-To, else its From address); otherwise to the company inbox.
+  const replyTo = opts.replyTo ?? (mailer.profile === "internship" ? undefined : COMPANY.email || undefined);
+  await mailer.send({ to: recipient, subject, html, replyTo, attachments: opts.attachments });
 }
 
 const fmtDate = (iso: string) =>
@@ -68,7 +72,6 @@ const summaryTable = (r: Registration) =>
 
 /** Team inbox: a new paid registration. */
 export async function notifyTeamOfRegistration(r: Registration, attachments: MailAttachment[] = []): Promise<void> {
-  if (!COMPANY.email) return;
   const body = `<table style="width:100%;border-collapse:collapse;font-size:13px">${[
     row("Registration no.", `<strong>${esc(r.registrationNo)}</strong>`),
     row("Name", esc(r.name)),
@@ -84,13 +87,10 @@ export async function notifyTeamOfRegistration(r: Registration, attachments: Mai
     row("Payment", `₹${r.payment.amount} · ${esc(r.payment.paymentId ?? "—")}${r.payment.method ? ` · ${esc(r.payment.method)}` : ""}`),
     r.location ? row("Location", esc(r.location.label)) : "",
   ].join("")}</table><p style="margin-top:16px">Paid via Razorpay. The college ID card is attached. Allot a batch in the admin panel under <strong>Internships</strong>.</p>`;
-  await send(
-    COMPANY.email,
-    `New internship registration: ${r.name} (${r.registrationNo})`,
-    shell("New internship registration", body),
-    r.email,
-    attachments
-  );
+  await send(TEAM, `New internship registration: ${r.name} (${r.registrationNo})`, shell("New internship registration", body), {
+    replyTo: r.email,
+    attachments,
+  });
 }
 
 /** Student: payment successful (receipt). */
@@ -99,7 +99,7 @@ export async function sendPaymentReceipt(r: Registration): Promise<void> {
     <p>Thank you for registering for the ${esc(r.domain)} internship. Your payment of <strong>₹${r.payment.amount}</strong> was successful. This email is your registration receipt.</p>
     ${summaryTable(r)}
     <p style="margin-top:16px">Next, you will receive your batch allotment and class routine, followed by your ${esc(ENGINEERS_CLINIC.name)} login details. Please quote your registration number in any communication with us.</p>`;
-  await send(r.email, `Payment successful: ${r.registrationNo}`, shell("Registration confirmed", body), COMPANY.email || undefined);
+  await send(r.email, `Payment successful: ${r.registrationNo}`, shell("Registration confirmed", body));
 }
 
 /** Student: batch allotted. */
@@ -108,7 +108,7 @@ export async function sendBatchAllotted(r: Registration): Promise<void> {
     <p>You have been allotted to ${r.batchName ? `<strong>${esc(r.batchName)}</strong>` : "a batch"} for ${esc(r.domain)} (${esc(r.mode)}).</p>
     ${summaryTable(r)}
     <p style="margin-top:16px">Your class routine and ${esc(ENGINEERS_CLINIC.name)} login details will follow from our team.</p>`;
-  await send(r.email, `Batch allotted: ${r.registrationNo}`, shell("Batch allotted", body), COMPANY.email || undefined);
+  await send(r.email, `Batch allotted: ${r.registrationNo}`, shell("Batch allotted", body));
 }
 
 /** Student: registration not accepted. */
@@ -117,6 +117,35 @@ export async function sendRegistrationRejected(r: Registration): Promise<void> {
     <p>We are unable to accept your internship registration <strong>${esc(r.registrationNo)}</strong>.</p>
     ${r.rejectionReason ? `<p style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px">${esc(r.rejectionReason)}</p>` : ""}
     ${r.payment.paymentId ? "<p>If a refund applies, our team will process it to your original payment method.</p>" : ""}
-    <p>Please contact us${COMPANY.email ? ` at ${esc(COMPANY.email)}` : ""} if you have any questions.</p>`;
-  await send(r.email, `Registration update: ${r.registrationNo}`, shell("Registration not accepted", body), COMPANY.email || undefined);
+    <p>If you have any questions, just reply to this email.</p>`;
+  await send(r.email, `Registration update: ${r.registrationNo}`, shell("Registration not accepted", body));
+}
+
+/**
+ * Student: certificate of completion, PDF attached. Unlike the other student
+ * emails this one throws (not configured / SMTP error), so the admin's batch
+ * send can show which students failed.
+ */
+export async function sendCertificateEmail(r: Registration, pdf: Uint8Array, note = ""): Promise<void> {
+  const mailer = await getMailer("internship");
+  if (!mailer) throw new Error(SMTP_NOT_CONFIGURED);
+  const body = `<p>Hi ${esc(r.firstName)},</p>
+    <p>Congratulations on completing the <strong>${esc(r.domain)}</strong> internship${r.batchName ? ` (${esc(r.batchName)})` : ""} with ${esc(COMPANY.name)}.</p>
+    <p>Your certificate of completion is attached to this email.</p>
+    ${note ? `<p style="white-space:pre-wrap">${esc(note)}</p>` : ""}
+    <table style="width:100%;border-collapse:collapse;font-size:13px">${[
+      row("Name", esc(r.name)),
+      row("Registration no.", esc(r.registrationNo)),
+      row("Certificate ID", `<strong>${esc(r.certificateId ?? "")}</strong>`),
+    ].join("")}</table>
+    <p style="margin-top:16px">We wish you all the best. If anything on the certificate is wrong, just reply to this email.</p>`;
+  await mailer.send({
+    to: r.email,
+    subject: `Your internship certificate: ${r.domain}`,
+    html: shell("Certificate of completion", body),
+    replyTo: mailer.profile === "internship" ? undefined : COMPANY.email || undefined,
+    attachments: [
+      { filename: `Certificate-${r.registrationNo}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" },
+    ],
+  });
 }

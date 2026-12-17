@@ -17,7 +17,8 @@
     "seed:admin": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-admin.mjs",
     "seed:case-study-healthcare": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-case-study-healthcare.mjs",
     "seed:admin:delete-all": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-admin.mjs --delete-all",
-    "seed:location-pages": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-location-pages.mjs"
+    "seed:location-pages": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-location-pages.mjs",
+    "seed:internship-demo": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-internship-demo.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
