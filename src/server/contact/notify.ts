@@ -1,37 +1,17 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
 import { COMPANY } from "@/data/pricing";
 import type { Lead } from "./queries";
 import { labelForSource } from "./lead-sources";
+import { getMailer } from "@/server/mail/transport";
 
 /**
- * Team-facing "new lead" notification email. Reuses the same SMTP env as the
- * quote mailer (SMTP_HOST/PORT/USER/PASS, SMTP_FROM). The recipient is the
- * single company inbox, COMPANY.email (src/data/pricing.ts).
+ * Team-facing "new lead" notification email, sent through the shared mailer
+ * (src/server/mail/transport.ts). The recipient is the single company inbox,
+ * COMPANY.email (src/data/pricing.ts).
  *
  * All failures are swallowed by the caller — a lead is already persisted, so a
  * mail hiccup must never break the submission.
  */
-const globalForMail = globalThis as unknown as { leadTransporter?: Transporter };
-
-function getTransporter(): Transporter | null {
-  if (globalForMail.leadTransporter) return globalForMail.leadTransporter;
-
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!host || !user || !pass) return null;
-
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465, // true for 465, false for 587/STARTTLS
-    auth: { user, pass },
-  });
-  globalForMail.leadTransporter = transporter;
-  return transporter;
-}
 
 /** A file to attach to the notification email (e.g. an applicant's resume). */
 export type MailAttachment = {
@@ -123,8 +103,8 @@ export async function sendLeadNotification(
   lead: Lead,
   attachments: MailAttachment[] = []
 ): Promise<void> {
-  const transporter = getTransporter();
-  if (!transporter) {
+  const mailer = await getMailer();
+  if (!mailer) {
     console.warn("Lead notification skipped: SMTP not configured.");
     return;
   }
@@ -136,11 +116,9 @@ export async function sendLeadNotification(
     return;
   }
 
-  const from = process.env.SMTP_FROM || `${COMPANY.name} <${process.env.SMTP_USER}>`;
   const label = labelFor(lead.source);
 
-  await transporter.sendMail({
-    from,
+  await mailer.send({
     to,
     replyTo: lead.email || undefined,
     subject: `New ${label}: ${lead.name}`,

@@ -13,10 +13,12 @@
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local src/server/db/migrate.ts",
     "seed:our-story": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-our-story.mjs",
     "seed:our-culture": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-our-culture.mjs",
+    "seed:colleges": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-colleges.mjs",
     "seed:admin": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-admin.mjs",
     "seed:case-study-healthcare": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-case-study-healthcare.mjs",
     "seed:admin:delete-all": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-admin.mjs --delete-all",
-    "seed:location-pages": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-location-pages.mjs"
+    "seed:location-pages": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-location-pages.mjs",
+    "seed:internship-demo": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-internship-demo.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -42,6 +44,7 @@
     "react-icons": "^5.6.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "sanitize-html": "^2.19.0",
     "server-only": "^0.0.1",
     "shadcn": "^4.8.2",
     "sharp": "^0.35.3",
@@ -55,6 +58,7 @@
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "tailwindcss": "^4",

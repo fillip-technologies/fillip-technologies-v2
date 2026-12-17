@@ -46,7 +46,8 @@ export function FieldShell({
   );
 }
 
-const controlClass = (hasError: boolean, hasIcon: boolean, extraRight = false, textClass = "text-slate-900") =>
+/** Classes for a filled text control; shared with CollegeCombobox. */
+export const controlClass = (hasError: boolean, hasIcon: boolean, extraRight = false, textClass = "text-slate-900") =>
   `h-12 w-full rounded-xl border bg-slate-50/80 text-sm font-medium ${textClass} outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:ring-4 ${
     hasIcon ? "pl-11" : "pl-4"
   } ${extraRight ? "pr-10" : "pr-4"} ${

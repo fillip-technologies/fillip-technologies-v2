@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/server/auth/session";
 import { slugify } from "@/lib/slug";
-import { createExcerpt, parseDate, parseTags, readingTime } from "@/lib/blog-utils";
+import { buildBlogFields } from "@/lib/blog-utils";
 import {
   checkBlogSlugExists,
   getBlogCmsPost,
@@ -60,32 +60,13 @@ export async function saveBlogPost(
     const title = String(data.title ?? "").trim();
     if (!title) return { ok: false, message: "Title is required." };
 
-    const content = String(data.content ?? "").trim();
-    const explicitExcerpt = String(data.excerpt ?? "").trim();
-    const excerpt = explicitExcerpt || createExcerpt(content);
-    const publishedAt = parseDate(data.publishedAt, new Date(post.publishedAt));
-    const updatedAt = parseDate(data.updatedAt, new Date(post.updatedAt));
-    const manualReadingTime = String(data.readingTime ?? "").trim();
-    const nextReadingTime = manualReadingTime || readingTime(content);
-    const tags = parseTags(data.tags);
-
-    const ok = await patchBlogPost(slug, {
-      title,
-      excerpt,
-      content,
-      featuredImage: String(data.featuredImage ?? "").trim(),
-      author: String(data.author ?? "Fillip Technologies").trim() || "Fillip Technologies",
-      publishedAt,
-      updatedAt,
-      readingTime: nextReadingTime,
-      category: String(data.category ?? "").trim(),
-      tags,
-      seo: {
-        title: String(data.seoTitle ?? "").trim() || title,
-        description: String(data.seoDescription ?? "").trim() || excerpt,
-        keywords: String(data.seoKeywords ?? "").trim() || tags.join(", "),
-      },
-    });
+    const ok = await patchBlogPost(
+      slug,
+      buildBlogFields(data, {
+        publishedAt: new Date(post.publishedAt),
+        updatedAt: new Date(post.updatedAt),
+      })
+    );
 
     if (!ok) return { ok: false, message: "Unknown blog post." };
     revalidateBlogPaths(slug);

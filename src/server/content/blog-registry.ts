@@ -3,6 +3,7 @@ import "server-only";
 import { dbConnect } from "@/lib/db";
 import { BlogPostModel } from "@/server/db/models";
 import { invalidateSnapshotMany, snapshotRead } from "./snapshot-cache";
+import type { BlogFields } from "@/lib/blog-utils";
 import type { BlogListItem, BlogPost } from "@/lib/schema";
 
 type BlogSeo = {
@@ -112,19 +113,17 @@ export async function getBlogCmsPost(slug: string): Promise<BlogCmsPost | null> 
 const LIST_KEYS = ["blogs:all", "blogs:published"];
 const blogCacheKeys = (slug: string) => [...LIST_KEYS, `blog:${slug}`, `blog-admin:${slug}`];
 
-export type BlogPatchFields = {
-  title: string;
-  excerpt: string;
-  content: string;
-  featuredImage: string;
-  author: string;
-  publishedAt: Date;
-  updatedAt: Date;
-  readingTime: string;
-  category: string;
-  tags: string[];
-  seo: { title: string; description: string; keywords: string };
-};
+export type BlogPatchFields = BlogFields;
+
+function toDbFields({ featuredImage, publishedAt, updatedAt, readingTime, ...rest }: BlogFields) {
+  return {
+    ...rest,
+    featured_image: featuredImage,
+    published_at: publishedAt,
+    updated_at: updatedAt,
+    reading_time: readingTime,
+  };
+}
 
 /** Returns true if a post with this slug already exists. */
 export async function checkBlogSlugExists(slug: string): Promise<boolean> {
@@ -133,8 +132,43 @@ export async function checkBlogSlugExists(slug: string): Promise<boolean> {
   return !!doc;
 }
 
-/** Insert a new, empty blog post draft. Invalidates list snapshot keys. */
-export async function insertBlogPost(slug: string, title: string): Promise<void> {
+/** Read one post straight from the database, bypassing every cache tier. */
+export async function findBlogPost(slug: string): Promise<BlogCmsPost | null> {
+  await dbConnect();
+  const doc = (await BlogPostModel.findOne({ slug }).lean()) as unknown as BlogDbRecord | null;
+  return doc ? toPost(doc) : null;
+}
+
+/** One page of posts straight from the database, newest first. */
+export async function listBlogPostsPage(opts: {
+  page: number;
+  limit: number;
+  published?: boolean;
+}): Promise<{ posts: BlogCmsListItem[]; total: number }> {
+  await dbConnect();
+  const filter = opts.published === undefined ? {} : { published: opts.published };
+  const [docs, total] = await Promise.all([
+    BlogPostModel.find(filter)
+      .select("-content")
+      .sort({ published_at: -1, id: -1 })
+      .skip((opts.page - 1) * opts.limit)
+      .limit(opts.limit)
+      .lean(),
+    BlogPostModel.countDocuments(filter),
+  ]);
+  return { posts: (docs as unknown as BlogDbRecord[]).map(toListItem), total };
+}
+
+/**
+ * Insert a blog post: an empty draft by default, or with the given content.
+ * Invalidates list and per-slug snapshot keys.
+ */
+export async function insertBlogPost(
+  slug: string,
+  title: string,
+  fields?: BlogFields,
+  published = false
+): Promise<void> {
   await dbConnect();
   const [lastByOrder, lastById] = await Promise.all([
     BlogPostModel.findOne().sort({ sort_order: -1 }).select("sort_order").lean(),
@@ -155,12 +189,13 @@ export async function insertBlogPost(slug: string, title: string): Promise<void>
     category: "Blog",
     tags: [],
     seo: { title, description: "", keywords: "" },
-    published: false,
     sort_order: Number((lastByOrder as BlogDbRecord | null)?.sort_order ?? 0) + 1,
+    ...(fields && toDbFields(fields)),
+    published,
     created_at: now,
     updated_db_at: now,
   });
-  await invalidateSnapshotMany(LIST_KEYS);
+  await invalidateSnapshotMany(blogCacheKeys(slug));
 }
 
 /** Update content fields on an existing post. Returns false when slug not found. */
@@ -170,17 +205,7 @@ export async function patchBlogPost(slug: string, fields: BlogPatchFields): Prom
     { slug },
     {
       $set: {
-        title: fields.title,
-        excerpt: fields.excerpt,
-        content: fields.content,
-        featured_image: fields.featuredImage,
-        author: fields.author,
-        published_at: fields.publishedAt,
-        updated_at: fields.updatedAt,
-        reading_time: fields.readingTime,
-        category: fields.category,
-        tags: fields.tags,
-        seo: fields.seo,
+        ...toDbFields(fields),
         updated_db_at: new Date(),
       },
     }

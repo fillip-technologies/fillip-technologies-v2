@@ -1,39 +1,8 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
 import { COMPANY, QUOTE_NOTE } from "@/data/pricing";
 import { formatINR, type QuoteResult } from "@/lib/quote";
 import type { QuoteRequestInput } from "./schema";
-
-/**
- * SMTP config comes from env (see .env.example). A single transporter is
- * cached on globalThis so dev hot-reloads don't open a new connection pool.
- */
-const globalForMail = globalThis as unknown as { quoteTransporter?: Transporter };
-
-function getTransporter(): Transporter {
-  if (globalForMail.quoteTransporter) return globalForMail.quoteTransporter;
-
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-
-  if (!host || !user || !pass) {
-    throw new Error(
-      "SMTP is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS in .env.local (see .env.example)."
-    );
-  }
-
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465, // true for 465, false for 587/STARTTLS
-    auth: { user, pass },
-  });
-
-  globalForMail.quoteTransporter = transporter;
-  return transporter;
-}
+import { requireMailer } from "@/server/mail/transport";
 
 function totalsSummary(quote: QuoteResult): string {
   const parts: string[] = [];
@@ -82,13 +51,11 @@ export async function sendQuoteEmail(
   quote: QuoteResult,
   pdf: Uint8Array
 ): Promise<void> {
-  const transporter = getTransporter();
-  const from = process.env.SMTP_FROM || `${COMPANY.name} <${process.env.SMTP_USER}>`;
+  const mailer = await requireMailer();
   // Copy the single company inbox (src/data/pricing.ts) on every quote.
   const bcc = COMPANY.email || undefined;
 
-  await transporter.sendMail({
-    from,
+  await mailer.send({
     to: input.email,
     bcc,
     subject: `Your Service Estimate — ${COMPANY.name}`,
