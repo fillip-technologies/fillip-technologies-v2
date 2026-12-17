@@ -12,8 +12,12 @@ const geist = Geist({
 export const metadata: Metadata = {
   ...baseMetadata(),
   // Google Search Console ownership: <meta name="google-site-verification" ...>
+  // Bing Webmaster Tools ownership:   <meta name="msvalidate.01" ...>
   verification: {
     google: "-ob6_m-5aqC2zUMEYbPiJDBJQfkOTnOZcyIj8D9qGEE",
+    other: {
+      "msvalidate.01": "46598F2EB2A5227247E51690A926F243",
+    },
   },
 };
 
